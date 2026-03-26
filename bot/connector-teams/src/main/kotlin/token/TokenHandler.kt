@@ -38,6 +38,7 @@ import kotlin.concurrent.fixedRateTimer
 class TokenHandler(
     private val appId: String,
     private val password: String,
+    private val tenantId: String = "botframework.com",
 ) {
     private val logger = KotlinLogging.logger {}
 
@@ -93,6 +94,7 @@ class TokenHandler(
         val response =
             loginApi
                 .login(
+                    tenantId = tenantId,
                     clientId = appId,
                     clientSecret = password,
                 ).execute()
