@@ -29,12 +29,17 @@ Responsibilities
 import json
 import logging
 import time
+from contextlib import contextmanager
 from typing import AsyncGenerator, Optional
 
 from langchain_community.chat_message_histories import ChatMessageHistory
 from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.exceptions import OutputParserException
 from langchain_core.runnables.config import RunnableConfig
 
+from gen_ai_orchestrator.errors.exceptions.ai_provider.ai_provider_exceptions import (
+    AIProviderAPIErrorException,
+)
 from gen_ai_orchestrator.errors.exceptions.exceptions import (
     GenAIGuardCheckException,
 )
@@ -74,6 +79,25 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Chat history helpers
 # ---------------------------------------------------------------------------
+
+
+@contextmanager
+def _answer_output_errors():
+    """Report an unusable answering output (not JSON, refused...) as a clear error.
+
+    Condensation parser failures are absorbed by its own fallback, so any parser
+    error reaching this point comes from the answering step.
+    """
+    try:
+        yield
+    except OutputParserException as exc:
+        logger.error('RAG chain - the answering LLM output is not valid JSON')
+        raise AIProviderAPIErrorException(
+            ErrorInfo(
+                error=exc.__class__.__name__,
+                cause='The LLM answer is not valid JSON (refused or malformed output).',
+            )
+        ) from exc
 
 
 def build_message_history(request: RAGRequest) -> ChatMessageHistory:
@@ -194,16 +218,17 @@ async def execute_rag_chain(
         custom_handler=custom_observability_handler,
     )
 
-    chain_output = await chain.ainvoke(
-        input={
-            **request.question_answering_prompt.inputs,
-            'chat_history': message_history.messages,
-        },
-        config=RunnableConfig(
-            callbacks=callback_handlers,
-            metadata=build_runnable_metadata(session_id, user_id, tags),
-        ),
-    )
+    with _answer_output_errors():
+        chain_output = await chain.ainvoke(
+            input={
+                **request.question_answering_prompt.inputs,
+                'chat_history': message_history.messages,
+            },
+            config=RunnableConfig(
+                callbacks=callback_handlers,
+                metadata=build_runnable_metadata(session_id, user_id, tags),
+            ),
+        )
 
     llm_answer = LLMAnswer(**chain_output['answer'])
 
@@ -295,31 +320,32 @@ async def execute_rag_chain_stream(
     previous_answer = ''
     t_first_token = t_last_token = None
 
-    async for event in answer_chain.astream_events(
-        input=prepared, config=config, version='v2'
-    ):
-        kind = event['event']
+    with _answer_output_errors():
+        async for event in answer_chain.astream_events(
+            input=prepared, config=config, version='v2'
+        ):
+            kind = event['event']
 
-        # Stream the incremental 'answer' field parsed from the QA JSON output.
-        if kind == 'on_parser_stream' and event.get('name') == 'rag_chain_output':
-            partial = event['data'].get('chunk') or {}
-            current_answer = partial.get('answer') or ''
-            if len(current_answer) > len(previous_answer):
-                delta = current_answer[len(previous_answer):]
-                previous_answer = current_answer
-                t_last_token = time.time()
-                if t_first_token is None:
-                    t_first_token = t_last_token
-                yield {
-                    'event': 'token',
-                    'data': json.dumps(
-                        {'type': 'token', 'content': delta}, ensure_ascii=False
-                    ),
-                }
+            # Stream the incremental 'answer' field parsed from the QA JSON output.
+            if kind == 'on_parser_stream' and event.get('name') == 'rag_chain_output':
+                partial = event['data'].get('chunk') or {}
+                current_answer = partial.get('answer') or ''
+                if len(current_answer) > len(previous_answer):
+                    delta = current_answer[len(previous_answer):]
+                    previous_answer = current_answer
+                    t_last_token = time.time()
+                    if t_first_token is None:
+                        t_first_token = t_last_token
+                    yield {
+                        'event': 'token',
+                        'data': json.dumps(
+                            {'type': 'token', 'content': delta}, ensure_ascii=False
+                        ),
+                    }
 
-        # The answer chain end carries the fully parsed LLMAnswer dict.
-        elif kind == 'on_chain_end' and not event.get('parent_ids'):
-            answer_dict = event['data']['output']
+            # The answer chain end carries the fully parsed LLMAnswer dict.
+            elif kind == 'on_chain_end' and not event.get('parent_ids'):
+                answer_dict = event['data']['output']
 
     t_llm_end = time.time()
     chain_output = {**prepared, 'answer': answer_dict}

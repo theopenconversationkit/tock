@@ -196,6 +196,22 @@ def get_condensing_llm_answer_from_raw(
     return LLMCondensedQuestion(condensed_question=fallback_question)
 
 
+def _condensation_outcome(
+    raw: str | None, question: str, key_words: list[str] | None
+) -> tuple[LLMCondensedQuestion, str]:
+    """Condensed question actually used for retrieval, and how it was obtained."""
+    used = LLMCondensedQuestion(condensed_question=question, key_words=key_words)
+    if raw is None or not raw.strip():
+        return used, 'fallback'
+    try:
+        parsed = parse_json_markdown(raw)
+    except (ValueError, TypeError):
+        return used, 'fallback'
+    if not isinstance(parsed, dict) or parsed.get('condensed_question') != question:
+        return used, 'fallback'
+    return used, 'ok' if parsed.get('key_words') == key_words else 'normalized'
+
+
 def build_rag_debug_data(
     request: RAGRequest,
     records_callback_handler: RAGCallbackHandler,
@@ -208,16 +224,26 @@ def build_rag_debug_data(
     if chain_output and chain_output.get('compressor_fallback_info'):
         compressor_fallback = chain_output['compressor_fallback_info']
 
+    raw_condensation = records_callback_handler.records.get(
+        'rag_question_condensation_chain_output'
+    )
+    if chain_output and 'question' in chain_output:
+        condensing_answer, condensation_status = _condensation_outcome(
+            raw_condensation, chain_output['question'], chain_output.get('key_words')
+        )
+    else:
+        condensing_answer = get_condensing_llm_answer_from_raw(
+            raw_condensation, request.question_answering_prompt.inputs['question']
+        )
+        condensation_status = None
+
     return RAGDebugData(
         user_question=request.question_answering_prompt.inputs['question'],
         question_condensing_prompt=records_callback_handler.records.get('chat_prompt'),
         question_condensing_history=history,
-        condensing_llm_answer=get_condensing_llm_answer_from_raw(
-            records_callback_handler.records.get(
-                'rag_question_condensation_chain_output'
-            ),
-            request.question_answering_prompt.inputs['question'],
-        ),
+        condensing_llm_answer=condensing_answer,
+        condensation_status=condensation_status,
+        condensing_raw_output=raw_condensation,
         question_answering_prompt=records_callback_handler.records.get('rag_prompt'),
         documents=get_rag_documents(records_callback_handler),
         document_index_name=request.document_index_name,

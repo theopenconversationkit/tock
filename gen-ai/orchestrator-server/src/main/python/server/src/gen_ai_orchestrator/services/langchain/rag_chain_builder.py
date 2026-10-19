@@ -42,6 +42,7 @@ from langchain_core.runnables import (
     RunnablePassthrough,
     RunnableSerializable,
 )
+from openai import ContentFilterFinishReasonError, LengthFinishReasonError
 
 from gen_ai_orchestrator.configurations.environment.settings import (
     application_settings,
@@ -52,6 +53,12 @@ from gen_ai_orchestrator.models.rag.rag_models import (
     LLMAnswer,
     LLMCondensedQuestion,
 )
+from gen_ai_orchestrator.models.rag.rag_llm_output_models import (
+    AnswerOutput,
+    CondensedQuestionOutput,
+    ExplainableAnswerOutput,
+    strict_json_schema,
+)
 from gen_ai_orchestrator.models.vector_stores.vector_store_provider import (
     VectorStoreProvider,
 )
@@ -59,6 +66,9 @@ from gen_ai_orchestrator.models.vector_stores.vector_store_search_type import (
     DocumentSearchType,
 )
 from gen_ai_orchestrator.routers.requests.requests import RAGRequest
+from gen_ai_orchestrator.services.langchain.callbacks.rag_callback_handler import (
+    CONDENSATION_PROMPT_RUN_NAME,
+)
 from gen_ai_orchestrator.services.langchain.factories.langchain_factory import (
     get_compressor_factory,
     get_em_factory,
@@ -451,37 +461,112 @@ def add_rank_metadata(
 # ---------------------------------------------------------------------------
 
 
+# Truncated or filtered answers raised by the OpenAI SDK when a JSON schema is enforced.
+CONDENSATION_FALLBACK_EXCEPTIONS = (
+    OutputParserException,
+    LengthFinishReasonError,
+    ContentFilterFinishReasonError,
+)
+
+
+def get_condensing_llm(setting):
+    """The condensing LLM, constrained to a JSON schema (OpenAI / Azure OpenAI only)."""
+    factory = get_llm_factory(setting=setting)
+    return factory.get_structured_language_model(
+        'CondensedQuestion', strict_json_schema(CondensedQuestionOutput)
+    )
+
+
+def get_answering_llm(setting, prompt: PromptTemplate):
+    """The answering LLM, constrained to a JSON schema (OpenAI / Azure OpenAI only)."""
+    factory = get_llm_factory(setting=setting)
+    if prompt.inputs.get('explainability'):
+        return factory.get_structured_language_model(
+            'ExplainableAnswer', strict_json_schema(ExplainableAnswerOutput)
+        )
+    return factory.get_structured_language_model(
+        'Answer', strict_json_schema(AnswerOutput)
+    )
+
+
+def _check_condensation_output(output: Any) -> dict:
+    """Reject valid JSON with an unexpected shape, so that the fallback applies."""
+    question = output.get('condensed_question') if isinstance(output, dict) else None
+    if not isinstance(question, str) or not question.strip():
+        raise OutputParserException('Unexpected question condensation output.')
+    key_words = output.get('key_words')
+    return {
+        'condensed_question': question,
+        'key_words': [k.strip() for k in key_words if isinstance(k, str) and k.strip()]
+        if isinstance(key_words, list)
+        else [],
+    }
+
+
 def _condensation_fallback(inputs: dict) -> dict:
-    """Use the raw question when the condensing LLM did not return the expected JSON."""
+    """Use the raw question when the condensing LLM did not return the expected output."""
     logger.warning(
-        'Question condensation output could not be parsed as JSON: '
+        'Question condensation failed (invalid or unexpected output): '
         'falling back to the original question.'
     )
-    return {'condensed_question': inputs['question'], 'key_words': None}
+    return {'condensed_question': inputs['question'], 'key_words': []}
 
 
 def build_question_condensation_chain(llm, prompt: PromptTemplate):
     """
     Return a chain that rewrites the user question into a stand-alone query
     taking the conversation history into account.
+
+    Two modes:
+      - inline: the template references both ``question`` and ``chat_history``;
+        the model receives ONE message with both rendered in the template.
+      - legacy: system prompt + history as chat turns + raw question.
+
+    The output is checked and, on failure, falls back to the raw question.
     """
-    human_placeholder = (
-        '{{ question }}' if prompt.formatter == PromptFormatter.JINJA2 else '{question}'
+    parser = JsonOutputParser(
+        pydantic_object=LLMCondensedQuestion,
+        name='rag_question_condensation_chain_output',
     )
-    return (
-        ChatPromptTemplate.from_messages(
-            [
-                ('system', prompt.template),
-                MessagesPlaceholder(variable_name='chat_history'),
-                ('human', human_placeholder),
-            ],
-            template_format=prompt.formatter.value,  # type: ignore[arg-type]
-        ).partial(**prompt.inputs)
-        | llm
-        | JsonOutputParser(
-            pydantic_object=LLMCondensedQuestion,
-            name='rag_question_condensation_chain_output',
+    inline_prompt = LangChainPromptTemplate.from_template(
+        template=prompt.template,
+        template_format=prompt.formatter.value,  # type: ignore[arg-type]
+        partial_variables=prompt.inputs,
+    )
+    if {'question', 'chat_history'} <= set(inline_prompt.input_variables):
+        chain = (
+            # Keep every chain input (e.g. ``locale``) and only serialize the history.
+            RunnablePassthrough.assign(chat_history=format_chat_history)
+            | inline_prompt.with_config(run_name=CONDENSATION_PROMPT_RUN_NAME)
+            | llm
+            | parser
         )
+    else:
+        human_placeholder = (
+            '{{ question }}'
+            if prompt.formatter == PromptFormatter.JINJA2
+            else '{question}'
+        )
+        chain = (
+            ChatPromptTemplate.from_messages(
+                [
+                    ('system', prompt.template),
+                    MessagesPlaceholder(variable_name='chat_history'),
+                    ('human', human_placeholder),
+                ],
+                template_format=prompt.formatter.value,  # type: ignore[arg-type]
+            ).partial(**prompt.inputs)
+            | llm
+            | parser
+        )
+    return (
+        chain
+        | RunnableLambda(
+            _check_condensation_output, name='condensation_output_check'
+        )
+    ).with_fallbacks(
+        [RunnableLambda(_condensation_fallback, name='question_condensation_fallback')],
+        exceptions_to_handle=CONDENSATION_FALLBACK_EXCEPTIONS,
     )
 
 
@@ -514,13 +599,11 @@ def create_rag_chain_parts(
     )
 
     # -- Build components --------------------------------------------------
-    question_condensing_llm = get_llm_factory(
-        setting=request.question_condensing_llm_setting
-    ).get_language_model()
+    question_condensing_llm = get_condensing_llm(request.question_condensing_llm_setting)
 
-    question_answering_llm = get_llm_factory(
-        setting=request.question_answering_llm_setting
-    ).get_language_model()
+    question_answering_llm = get_answering_llm(
+        request.question_answering_llm_setting, request.question_answering_prompt
+    )
 
     embedding_model = get_em_factory(
         setting=request.embedding_question_em_setting
@@ -583,9 +666,6 @@ def create_rag_chain_parts(
 
     condensation_chain = build_question_condensation_chain(
         question_condensing_llm, request.question_condensing_prompt
-    ).with_fallbacks(
-        [RunnableLambda(_condensation_fallback, name='question_condensation_fallback')],
-        exceptions_to_handle=(OutputParserException,),
     )
 
     rag_prompt = LangChainPromptTemplate.from_template(

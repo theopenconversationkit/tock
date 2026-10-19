@@ -26,7 +26,7 @@ from langchain_community.embeddings import FakeEmbeddings
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage, HumanMessage
-from langchain_core.prompt_values import ChatPromptValue
+from langchain_core.prompt_values import ChatPromptValue, StringPromptValue
 from langchain_core.runnables.config import RunnableConfig
 from sqlalchemy import TextClause, bindparam, text
 
@@ -87,6 +87,7 @@ from gen_ai_orchestrator.services.langchain.rag_chain_builder import (
     RetrievalTrace,
     SimilarityRetriever,
     build_question_condensation_chain,
+    get_condensing_llm,
     compress_documents_with_fallback,
     get_chunk_identifier,
     get_document_key,
@@ -131,6 +132,8 @@ class PromptCaptureHandler(BaseCallbackHandler):
             self.prompt = '\n\n'.join(
                 f"{message.type}: {message.content}" for message in outputs.messages
             )
+        elif isinstance(outputs, StringPromptValue):
+            self.prompt = outputs.text
 
 
 def _is_allowed_index(index_name: str, index_name_prefix: str) -> bool:
@@ -253,7 +256,7 @@ async def get_indexes(
             FROM langchain_pg_collection c
             LEFT JOIN langchain_pg_embedding e ON e.collection_id = c.uuid
             WHERE left(c.name, char_length(:prefix)) = :prefix
-            GROUP BY c.name
+            GROUP BY c.uuid, c.name
             ORDER BY MAX(e.cmetadata->>'index_datetime') DESC NULLS LAST, c.name
         """),
         {'prefix': request.index_name_prefix},
@@ -516,7 +519,7 @@ async def condense(
     request: VectorStoreInspectionCondenseRequest,
 ) -> CondenseResponse:
     started = time.perf_counter()
-    llm = get_llm_factory(request.question_condensing_llm_setting).get_language_model()
+    llm = get_condensing_llm(request.question_condensing_llm_setting)
     chain = build_question_condensation_chain(llm, request.question_condensing_prompt)
     history = [
         HumanMessage(message.text)

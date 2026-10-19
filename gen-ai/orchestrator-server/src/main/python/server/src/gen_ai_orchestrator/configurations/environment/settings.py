@@ -58,6 +58,11 @@ class _Settings(BaseSettings):
     """Request timeout: set the maximum time (in seconds) for the request to be completed."""
     llm_provider_timeout: int = 30
     llm_provider_max_retries: int = 0
+    """Max retries when the LLM provider answers 429 (Too Many Requests),
+    after waiting the delay given by its Retry-After header."""
+    llm_rate_limit_max_retries: int = 3
+    """Max wait (in seconds) accepted for a 429 retry; above it, the error is raised."""
+    llm_rate_limit_max_wait: float = 60.0
     """ Enable or not the rate limit for the LLM call"""
     llm_rate_limits: bool = False
     em_provider_timeout: int = 4

@@ -156,6 +156,18 @@ The following variables are also available anywhere in the prompt:
 - `chat_history` must only be used to **clarify intent** — not as an additional knowledge source.
 - `question` is the final input to answer.
 
+### Question condensing prompt
+
+Besides `lexicon_groups`, the condensing prompt can use `{{ question }}` and `{{ chat_history }}`. **Both must be present together** to enable the _inline_ mode: the model then receives a single message containing the history (JSON) and the question, instead of a conversation to continue. If only one of them is referenced, the legacy mode (`system` message + conversation turns + question) still applies. With the f-string formatter, literal braces in JSON examples must be doubled.
+
+The condensing prompt should also state the **corpus language** explicitly: the rewritten question and the keywords must be produced in that language, whatever the language of the user's message. The full-text channel is French by construction: the `fts_vector` column is generated with `to_tsvector('french', document)` and `PostgreSQLTextRetriever.language` defaults to `'french'` and is never overridden. English keywords would be stemmed with the French dictionary and matched against a French index, silently returning nothing. This language is **not** `{{ locale }}` (the user's language, never passed to the condensing prompt).
+
+If the condensation output is unusable, the user's raw question is used for retrieval (empty keywords) and a warning is logged. Since the keywords are empty, this fallback only helps the vector channel: with a vector or hybrid search the raw question is searched by similarity, whereas a full-text-only search runs without any term.
+
+### Structured output
+
+With OpenAI and Azure OpenAI, the condensing and answering LLM calls are constrained by the provider to a strict JSON schema (`condensed_question` / `key_words` for condensation; `answer`, `footnotes`, `redirection_intent`, `topic`… for answering, plus the explainability fields when enabled). Other providers are not constrained. The prompts must therefore describe these fields: a prompt written for an older output format would see the missing fields filled with plausible but wrong values. Use the Studio default prompts (_set default_ button) for both prompts.
+
 ### Section 4 — Output Specification
 
 This section defines the **output contract** between the LLM and the application. It is quasi-invariant across deployments.

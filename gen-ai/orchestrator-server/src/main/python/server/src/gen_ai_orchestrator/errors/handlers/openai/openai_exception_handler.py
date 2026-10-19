@@ -18,6 +18,8 @@ import inspect
 import logging
 
 from openai import (
+    ContentFilterFinishReasonError,
+    LengthFinishReasonError,
     APIConnectionError,
     APIError,
     AuthenticationError,
@@ -94,7 +96,9 @@ def _translate_openai_error(exc: OpenAIError, provider: str):
         _manage_not_found_error(exc, provider)
     if isinstance(exc, BadRequestError):
         _manage_bad_request_error(exc, provider)
-    if isinstance(exc, APIError):
+    if isinstance(exc, APIError | LengthFinishReasonError | ContentFilterFinishReasonError):
+        # The last two are raised by the SDK when a JSON schema is enforced
+        # (truncated or filtered answer): they are not APIError subclasses.
         raise AIProviderAPIErrorException(create_error_info_openai(exc, provider))
     raise exc
 

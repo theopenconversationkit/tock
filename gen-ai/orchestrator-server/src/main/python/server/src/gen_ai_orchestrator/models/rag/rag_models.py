@@ -238,6 +238,18 @@ class RAGDebugData(QADebugData):
     condensing_llm_answer: LLMCondensedQuestion = Field(
         description='The LLMs condensed answer.'
     )
+    condensation_status: Optional[str] = Field(
+        description=(
+            'Outcome of the question condensation: "ok" (output used as is), '
+            '"normalized" (valid output, cleaned up) or "fallback" '
+            '(unusable output, the original question was used).'
+        ),
+        default=None,
+    )
+    condensing_raw_output: Optional[str] = Field(
+        description='Raw output of the condensing LLM, kept for diagnosis (never re-parsed).',
+        default=None,
+    )
     question_answering_prompt: Optional[str] = Field(
         description='The question answering prompt.',
         examples=[

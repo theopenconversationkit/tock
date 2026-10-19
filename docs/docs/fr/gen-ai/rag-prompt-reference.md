@@ -156,6 +156,18 @@ Les variables suivantes sont aussi disponibles partout dans le prompt :
 - `chat_history` ne doit servir qu'à **clarifier l'intention** — pas comme source de connaissance supplémentaire.
 - `question` est la saisie finale à laquelle répondre.
 
+### Prompt de condensation de la question
+
+En plus de `lexicon_groups`, le prompt de condensation peut utiliser `{{ question }}` et `{{ chat_history }}`. **Les deux doivent être présentes ensemble** pour activer le mode _inline_ : le modèle reçoit alors un seul message contenant l'historique (JSON) et la question, au lieu d'une conversation à continuer. Si une seule des deux est citée, le mode historique (message `system` + tours de conversation + question) reste appliqué. Avec le formatter f-string, les accolades littérales des exemples JSON doivent être doublées.
+
+Le prompt de condensation doit aussi indiquer explicitement la **langue du corpus** : la question reformulée et les mots-clés doivent être produits dans cette langue, quelle que soit celle du message de l'utilisateur. Le canal plein texte est en effet français par construction : la colonne `fts_vector` est générée avec `to_tsvector('french', document)` et `PostgreSQLTextRetriever.language` vaut `'french'` sans être surchargé. Des mots-clés anglais seraient racinisés avec le dictionnaire français puis confrontés à un index français, et ne ramèneraient silencieusement rien. Cette langue n'est **pas** `{{ locale }}` (langue de l'utilisateur, jamais transmise à la condensation).
+
+Si la sortie de la condensation n'est pas exploitable, la question brute de l'utilisateur est utilisée pour la recherche (mots-clés vides) et un avertissement est journalisé. Les mots-clés étant vides, ce repli ne profite qu'au canal vectoriel : en recherche vectorielle ou hybride, la question brute est recherchée par similarité, alors qu'une recherche plein texte seule s'exécute sans aucun terme.
+
+### Sortie structurée
+
+Avec OpenAI et Azure OpenAI, les appels LLM de condensation et de réponse sont contraints par le fournisseur à un schéma JSON strict (`condensed_question` / `key_words` pour la condensation ; `answer`, `footnotes`, `redirection_intent`, `topic`… pour la réponse, plus les champs d'explicabilité lorsqu'ils sont activés). Les autres fournisseurs ne sont pas contraints. Les prompts doivent donc décrire ces champs : un prompt écrit pour un ancien format de sortie verrait les champs manquants remplis par des valeurs plausibles mais fausses. Utilisez les prompts par défaut du Studio (bouton _set default_) pour les deux prompts.
+
 ### Section 4 — Spécification de la sortie
 
 Cette section définit le **contrat de sortie** entre le LLM et l'application. Elle est quasiment invariante d'un déploiement à l'autre.
