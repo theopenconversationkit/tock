@@ -43,6 +43,13 @@ internal class ApplicationDefinition_Serializer : StdSerializer<ApplicationDefin
     gen.writeName("nlpEngineType")
     val _nlpEngineType_ = value.nlpEngineType
     serializers.writeValue(gen, _nlpEngineType_)
+    gen.writeName("entityNlpEngineType")
+    val _entityNlpEngineType_ = value.entityNlpEngineType
+    if (_entityNlpEngineType_ == null) {
+      gen.writeNull()
+    } else {
+      serializers.writeValue(gen, _entityNlpEngineType_)
+    }
     gen.writeName("mergeEngineTypes")
     val _mergeEngineTypes_ = value.mergeEngineTypes
     gen.writeBoolean(_mergeEngineTypes_)

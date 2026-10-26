@@ -42,6 +42,8 @@ internal class ApplicationDefinition_Deserializer : ValueDeserializer<Applicatio
       var _intentStatesMap_set: Boolean = false
       var _nlpEngineType_: NlpEngineType? = null
       var _nlpEngineType_set: Boolean = false
+      var _entityNlpEngineType_: NlpEngineType? = null
+      var _entityNlpEngineType_set: Boolean = false
       var _mergeEngineTypes_: Boolean? = null
       var _mergeEngineTypes_set: Boolean = false
       var _useEntityModels_: Boolean? = null
@@ -90,6 +92,10 @@ internal class ApplicationDefinition_Deserializer : ValueDeserializer<Applicatio
             _nlpEngineType_ = if (token_ == JsonToken.VALUE_NULL) null else p.readValueAs(NlpEngineType::class.javaObjectType)
             _nlpEngineType_set = true
           }
+          "entityNlpEngineType" -> {
+            _entityNlpEngineType_ = if (token_ == JsonToken.VALUE_NULL) null else p.readValueAs(NlpEngineType::class.javaObjectType)
+            _entityNlpEngineType_set = true
+          }
           "mergeEngineTypes" -> {
             _mergeEngineTypes_ = if (token_ == JsonToken.VALUE_NULL) null else p.booleanValue
             _mergeEngineTypes_set = true
@@ -124,8 +130,8 @@ internal class ApplicationDefinition_Deserializer : ValueDeserializer<Applicatio
         }
         token_ = nextToken()
       }
-      val result_ = if (_name_set && _label_set && _namespace_set && _intents_set && _supportedLocales_set && _intentStatesMap_set && _nlpEngineType_set && _mergeEngineTypes_set && _useEntityModels_set && _supportSubEntities_set && _unknownIntentThreshold_set && _knownIntentThreshold_set && _normalizeText_set && __id_set) {
-        ApplicationDefinition(name = _name_!!, label = _label_!!, namespace = _namespace_!!, intents = _intents_!!, supportedLocales = _supportedLocales_!!, intentStatesMap = _intentStatesMap_!!, nlpEngineType = _nlpEngineType_!!, mergeEngineTypes = _mergeEngineTypes_!!, useEntityModels = _useEntityModels_!!, supportSubEntities = _supportSubEntities_!!, unknownIntentThreshold = _unknownIntentThreshold_!!, knownIntentThreshold = _knownIntentThreshold_!!, normalizeText = _normalizeText_!!, _id = __id_!!)
+      val result_ = if (_name_set && _label_set && _namespace_set && _intents_set && _supportedLocales_set && _intentStatesMap_set && _nlpEngineType_set && _entityNlpEngineType_set && _mergeEngineTypes_set && _useEntityModels_set && _supportSubEntities_set && _unknownIntentThreshold_set && _knownIntentThreshold_set && _normalizeText_set && __id_set) {
+        ApplicationDefinition(name = _name_!!, label = _label_!!, namespace = _namespace_!!, intents = _intents_!!, supportedLocales = _supportedLocales_!!, intentStatesMap = _intentStatesMap_!!, nlpEngineType = _nlpEngineType_!!, entityNlpEngineType = _entityNlpEngineType_, mergeEngineTypes = _mergeEngineTypes_!!, useEntityModels = _useEntityModels_!!, supportSubEntities = _supportSubEntities_!!, unknownIntentThreshold = _unknownIntentThreshold_!!, knownIntentThreshold = _knownIntentThreshold_!!, normalizeText = _normalizeText_!!, _id = __id_!!)
       } else {
         val map_ = mutableMapOf<KParameter, Any?>()
         if (_name_set) map_[parameters.getValue("name")] = _name_
@@ -135,6 +141,7 @@ internal class ApplicationDefinition_Deserializer : ValueDeserializer<Applicatio
         if (_supportedLocales_set) map_[parameters.getValue("supportedLocales")] = _supportedLocales_
         if (_intentStatesMap_set) map_[parameters.getValue("intentStatesMap")] = _intentStatesMap_
         if (_nlpEngineType_set) map_[parameters.getValue("nlpEngineType")] = _nlpEngineType_
+        if (_entityNlpEngineType_set) map_[parameters.getValue("entityNlpEngineType")] = _entityNlpEngineType_
         if (_mergeEngineTypes_set) map_[parameters.getValue("mergeEngineTypes")] = _mergeEngineTypes_
         if (_useEntityModels_set) map_[parameters.getValue("useEntityModels")] = _useEntityModels_
         if (_supportSubEntities_set) map_[parameters.getValue("supportSubEntities")] = _supportSubEntities_
@@ -161,6 +168,7 @@ internal class ApplicationDefinition_Deserializer : ValueDeserializer<Applicatio
             "supportedLocales" to primaryConstructor.findParameterByName("supportedLocales")!!,
             "intentStatesMap" to primaryConstructor.findParameterByName("intentStatesMap")!!,
             "nlpEngineType" to primaryConstructor.findParameterByName("nlpEngineType")!!,
+            "entityNlpEngineType" to primaryConstructor.findParameterByName("entityNlpEngineType")!!,
             "mergeEngineTypes" to primaryConstructor.findParameterByName("mergeEngineTypes")!!,
             "useEntityModels" to primaryConstructor.findParameterByName("useEntityModels")!!,
             "supportSubEntities" to primaryConstructor.findParameterByName("supportSubEntities")!!,
