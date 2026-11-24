@@ -18,6 +18,7 @@ package ai.tock.bot.connector.web
 
 import ai.tock.bot.connector.web.WebConnector.Companion.CONNECTOR_ID_CONTEXT_KEY
 import ai.tock.bot.connector.web.WebConnector.Companion.CONNECTOR_PUBLIC_PATH_CONTEXT_KEY
+import ai.tock.bot.connector.web.sse.SseEndpoint
 import ai.tock.bot.definition.DialogContext
 import ai.tock.bot.engine.ConnectorController
 import ai.tock.shared.http.HttpRoutes
@@ -47,6 +48,9 @@ import mu.KotlinLogging
 internal object WebVertxServices {
     private val logger = KotlinLogging.logger {}
 
+    /** The server-sent events of tock-bot-connector-web-sse: created only when they are enabled. */
+    private val sseEndpoint by lazy { SseEndpoint(WebConnector.webMapper) }
+
     private val tockHandlers = setOf(WebSecurityCookiesHandler::class, WebSecurityEncryptedCookiesHandler::class, WebSecurityPassthroughHandler::class)
 
     /**
@@ -71,14 +75,14 @@ internal object WebVertxServices {
         recipientId: String,
         response: WebConnectorResponseContract,
     ) {
-        WebConnector.sseEndpoint.sendResponse(connectorId, recipientId, response)
+        sseEndpoint.sendResponse(connectorId, recipientId, response)
     }
 
     /** Whether the user has a server-sent events channel on this instance (tock-bot-connector-web-sse). */
     fun isSseConnected(
         connectorId: String,
         recipientId: String,
-    ): Boolean = WebConnector.sseEndpoint.isConnected(connectorId, recipientId)
+    ): Boolean = sseEndpoint.isConnected(connectorId, recipientId)
 
     /** Sends a partial response to the server-sent events channel of the user (tock-bot-connector-web-sse). */
     fun sendTransientSse(
@@ -86,7 +90,7 @@ internal object WebVertxServices {
         recipientId: String,
         response: WebConnectorResponseContract,
     ) {
-        WebConnector.sseEndpoint.sendTransientResponse(connectorId, recipientId, response)
+        sseEndpoint.sendTransientResponse(connectorId, recipientId, response)
     }
 
     /** The [WebStreamScheduler] of the frames of the server-sent events channel. */
@@ -154,7 +158,7 @@ internal object WebVertxServices {
                 }
 
             if (WebConnector.sseEnabled) {
-                WebConnector.sseEndpoint.configureRoute(router, "$path/sse", connector.connectorId, webSecurityHandler)
+                sseEndpoint.configureRoute(router, "$path/sse", connector.connectorId, webSecurityHandler)
             }
 
             if (WebConnector.directSseEnabled) {

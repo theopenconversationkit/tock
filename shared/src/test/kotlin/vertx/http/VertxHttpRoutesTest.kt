@@ -16,6 +16,7 @@
 
 package ai.tock.shared.vertx.http
 
+import ai.tock.shared.http.DeferredHttpResponse
 import ai.tock.shared.http.HttpResponse
 import ai.tock.shared.http.HttpRoutes
 import io.vertx.core.Vertx
@@ -74,8 +75,18 @@ class VertxHttpRoutesTest {
             get("/stream-failure-before-write") {
                 HttpResponse(200, mapOf("Content-Type" to listOf("text/event-stream"))) { error("boom") }
             }
+            get("/stream") {
+                val response = DeferredHttpResponse()
+                response.startStream(prelude = "first\n")
+                Thread {
+                    Thread.sleep(500)
+                    response.write("second\n")
+                    response.close()
+                }.start()
+                response.await()
+            }
             get("/stream-failure") {
-                HttpResponse(200) { writer ->
+                HttpResponse(200, emptyMap()) { writer ->
                     writer.write("data: a\n\n".toByteArray())
                     error("boom")
                 }
@@ -147,6 +158,18 @@ class VertxHttpRoutesTest {
                 .get(10, TimeUnit.SECONDS)
 
         assertEquals(500, response.statusCode())
+    }
+
+    @Test
+    fun `GIVEN a streamed response WHEN it is read THEN each chunk reaches the client when it is written`() {
+        val start = System.currentTimeMillis()
+        val response = client.send(HttpRequest.newBuilder(URI("http://localhost:$port/stream")).build(), BodyHandlers.ofInputStream())
+        val reader = response.body().bufferedReader()
+
+        assertEquals("first", reader.readLine())
+        val first = System.currentTimeMillis() - start
+        assertEquals("second", reader.readLine())
+        assertTrue(first < 400, "first chunk after $first ms")
     }
 
     @Test
