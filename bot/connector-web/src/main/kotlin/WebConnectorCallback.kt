@@ -29,10 +29,7 @@ import ai.tock.bot.engine.event.MetadataEvent.Companion.STREAM_RESPONSE_METADATA
 import ai.tock.bot.engine.event.hasStreamMetadata
 import ai.tock.shared.booleanProperty
 import ai.tock.shared.longProperty
-import ai.tock.shared.vertx.sendSseMessage
 import com.fasterxml.jackson.databind.ObjectMapper
-import io.vertx.core.http.HttpHeaders
-import io.vertx.ext.web.RoutingContext
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -54,11 +51,29 @@ private val mergeStreamResponse: Boolean =
 internal val streamMinFrameIntervalMs: Long =
     longProperty("tock_web_connector_stream_min_interval_ms", 100)
 
+/**
+ * Orders the frames sent on the server-sent events channel of tock-bot-connector-web-sse, and delays the trailing
+ * ones; on Vert.x, one fixed context of its event loop.
+ */
+internal interface WebStreamScheduler {
+    /** Runs [block] after the blocks already given, in order. */
+    fun runInOrder(block: () -> Unit)
+
+    /** Runs [block] once [delayMs] milliseconds have elapsed, and returns the id to [cancel] it (never 0). */
+    fun schedule(
+        delayMs: Long,
+        block: () -> Unit,
+    ): Long
+
+    /** Cancels a block given to [schedule]. */
+    fun cancel(id: Long)
+}
+
 internal class WebConnectorCallback(
     applicationId: String,
     errorListener: ((Throwable) -> Unit)?,
     val locale: Locale,
-    private val context: RoutingContext?,
+    private val responder: WebResponder?,
     private val actions: MutableList<Action> = CopyOnWriteArrayList(),
     private val metadata: MutableMap<String, String> = ConcurrentHashMap(),
     private val webMapper: ObjectMapper,
@@ -69,6 +84,7 @@ internal class WebConnectorCallback(
     private val streamDelta: Boolean = false,
     requestId: String? = null,
     private val minFrameIntervalMs: Long = 0,
+    private val streamScheduler: WebStreamScheduler? = null,
 ) : ConnectorCallbackBase(applicationId, webConnectorType, errorListener) {
     init {
         if (!requestId.isNullOrBlank()) metadata[REQUEST_ID_METADATA] = requestId
@@ -94,9 +110,6 @@ internal class WebConnectorCallback(
 
     // Rendered text of the previous partial frame, to send only what changed in delta mode
     private var lastRenderedText = ""
-
-    // One fixed Vert.x context so that partial responses are written in order
-    private val streamContext by lazy { context?.vertx()?.getOrCreateContext() }
 
     fun addAction(action: Action) {
         actions.add(action)
@@ -167,16 +180,11 @@ internal class WebConnectorCallback(
 
     fun sendResponse() {
         WebRequestInfosByEvent.invalidate(eventId)
-        context
-            ?.response()
-            ?.putHeader(HttpHeaders.CONTENT_TYPE, "application/json")
-            ?.end(webMapper.writeValueAsString(createResponse(actions, finalEnvelope = true)))
+        responder?.json(webMapper.writeValueAsString(createResponse(actions, finalEnvelope = true)))
     }
 
     fun sendStreamedResponse(action: Action) {
-        context
-            ?.response()
-            ?.sendSseMessage(webMapper.writeValueAsString(createResponse(listOf(action))))
+        responder?.sse(webMapper.writeValueAsString(createResponse(listOf(action))))
     }
 
     /** Forwards a RAG token to the client over the standard SSE channel; `/sse/direct` does not receive tokens. */
@@ -211,11 +219,11 @@ internal class WebConnectorCallback(
      */
     private fun scheduleTrailingFlush(now: Long) {
         if (trailingFlushTimerId != 0L) return
-        val vertx = context?.vertx() ?: return
+        val scheduler = streamScheduler ?: return
         val elapsedMs = (now - lastFrameNanos) / 1_000_000
         val delay = (minFrameIntervalMs - elapsedMs).coerceAtLeast(1)
         trailingFlushTimerId =
-            vertx.setTimer(delay) {
+            scheduler.schedule(delay) {
                 synchronized(streamBuffer) {
                     trailingFlushTimerId = 0L
                     if (sseStreamFinished) return@synchronized
@@ -250,9 +258,9 @@ internal class WebConnectorCallback(
                     metadata + (STREAM_RESPONSE_METADATA to "true") + (STREAM_PARTIAL_METADATA to "true"),
                 )
             }
-        val streamContext = this.streamContext
-        if (streamContext != null) {
-            streamContext.runOnContext { sender(response) }
+        val scheduler = streamScheduler
+        if (scheduler != null) {
+            scheduler.runInOrder { sender(response) }
         } else {
             sender(response)
         }
@@ -260,20 +268,20 @@ internal class WebConnectorCallback(
 
     /**
      * Sends the final response on the SSE channel. When partial frames were queued, it goes through the same
-     * Vert.x context so that it is always written after them and TRK/TVK end up with the complete message.
+     * [WebStreamScheduler] so that it is always written after them and TRK/TVK end up with the complete message.
      */
     fun sendFinalOverSse(send: () -> Unit) {
-        val streamContext = this.streamContext
+        val scheduler = streamScheduler
         val queued =
             synchronized(streamBuffer) {
                 sseStreamFinished = true
                 if (trailingFlushTimerId != 0L) {
-                    context?.vertx()?.cancelTimer(trailingFlushTimerId)
+                    scheduler?.cancel(trailingFlushTimerId)
                     trailingFlushTimerId = 0L
                 }
-                sseStreamStarted && streamContext != null
+                sseStreamStarted && scheduler != null
             }
-        if (queued) streamContext?.runOnContext { send() } else send()
+        if (queued) scheduler?.runInOrder { send() } else send()
     }
 
     override fun eventSkipped(event: Event) {
