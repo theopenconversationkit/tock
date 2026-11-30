@@ -21,7 +21,7 @@
     <parent>
         <groupId>ai.tock</groupId>
         <artifactId>tock-bot</artifactId>
-        <version>26.9.1-SNAPSHOT</version>
+        <version>26.9.2-SNAPSHOT</version>
     </parent>
 
     <artifactId>tock-bot-connector-messenger</artifactId>
@@ -69,6 +69,16 @@
         <dependency>
             <groupId>io.mockk</groupId>
             <artifactId>mockk-jvm</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.litote.kmongo</groupId>
+            <artifactId>kmongo-dsl-sync-jackson</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.litote.kmongo</groupId>
+            <artifactId>kmongo-dsl-coroutine-jackson</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

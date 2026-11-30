@@ -91,6 +91,7 @@ defined by the `tock_users`, `tock_passwords`, `tock_organizations` and `tock_ro
 | `tock_oauth2_userinfo_path` | | Relative path of the user info endpoint |
 | `tock_oauth2_supported_grant_types` | | Supported grant types |
 | `tock_oauth2_user_role_attribute` | `custom:roles` | Attribute of the user info holding the roles |
+| `tock_oauth2_scopes` | `openid,profile,email` | Scopes requested at login, separated by commas. A scope that the provider does not grant makes the login fail (403) |
 | `tock_oauth2_proxy_host` | | Host of the HTTP proxy used to reach the OAuth2 or GitHub provider |
 | `tock_oauth2_proxy_port` | `0` | Port of this proxy |
 | `tock_oauth2_proxy_username` | | User of this proxy |
@@ -107,6 +108,7 @@ defined by the `tock_users`, `tock_passwords`, `tock_organizations` and `tock_ro
 | `tock_keycloak_userinfo_path` | `/protocol/openid-connect/userinfo` | Relative path of the user info endpoint |
 | `tock_keycloak_grant_types` | | Supported grant types |
 | `tock_keycloak_user_role_attribute` | `tock_roles` | Attribute holding the roles |
+| `tock_keycloak_scopes` | `openid,profile,email` | Scopes requested at login, separated by commas. A scope that the provider does not grant makes the login fail (403) |
 | `tock_keycloak_proxy_host` | | Host of the HTTP proxy used to reach Keycloak |
 | `tock_keycloak_proxy_port` | `0` | Port of this proxy |
 | `tock_github_oauth_enabled` | `false` | Enables the GitHub authentication |
@@ -195,6 +197,7 @@ in _Integrated bot_ mode.
 | `tock_cleanup_delay_seconds` | `60` | Maximum delay to send the queued messages of a coroutine story |
 | `tock_bot_audio_nlp_enabled` | `true` | Sends the audio messages to the NLP (speech to text) |
 | `tock_bot_audio_nlp_max_size` | `1048576` | Maximum size of the audio messages sent to the NLP, in bytes |
+| `tock_bot_audio_download_timeout_in_ms` | `10000` | Connection and read timeout when downloading the audio messages |
 | `tock_bot_serve_files` | `true` | Serves the files uploaded in _Tock Studio_ (answer images...) |
 | `tock_bot_serve_files_path` | `/f/` | Path of these files |
 | `tock_nlp_proxy_on_bot` | `false` | Exposes the NLP API through the bot |
@@ -220,6 +223,7 @@ Keywords sent as a user message to act on the conversation, mostly used for the 
 | `tock_bot_disable_keyword` | `_disable_user_` | Disables the bot for the user |
 | `tock_bot_test_context_keyword` | `_test_` | Starts a test context |
 | `tock_bot_end_test_context_keyword` | `_end_test_` | Ends the test context |
+| `tock_bot_restart_keyword` | `_restart_` | Restarts the conversation: a new dialog is started (no current story, intent, entity values or RAG history), the user and its state are kept. See [Restarting the conversation](../develop/kotlin-bot.md#restarting-the-conversation) |
 | `tock_bot_test_first_name` | `Joe` | First name of the test user |
 | `tock_bot_test_last_name` | `Hisaishi` | Last name of the test user |
 
@@ -239,7 +243,8 @@ See [Installation](installation.md#data-retention).
 | `tock_dialog_flow_crawl_stats` | `true` | Computes the conversation flow statistics periodically |
 | `tock_bot_add_namespace_to_timeline_id` | `false` | Prefixes the user identifiers with the namespace, to separate the users of several namespaces |
 | `tock_bot_encrypted_flags` | | Dialog flags whose value is encrypted |
-| `tock_bot_lock_timeout_in_ms` | `5000` | Lifetime of the lock of a user, while a message is processed |
+| `tock_bot_lock_timeout_in_ms` | `5000` | Lifetime of the lock lease of a user (renewed while a message is processed) |
+| `tock_bot_user_turn_lock_max_lease_renewal_in_ms` | `120000` | Maximum duration during which the lock lease is renewed while a message is processed; past it, the lease expires so that a stuck processing cannot lock the user forever |
 | `tock_bot_locked_attempts_wait_in_ms` | `500` | Delay between two attempts to acquire the lock |
 | `tock_bot_lock_retry_jitter_in_ms` | `20` | Random delay added to this delay |
 | `tock_bot_max_locked_attempts` | `10` | Number of attempts before giving up |
@@ -334,7 +339,7 @@ See [Messenger](../channels/messenger.md).
 | `tock_teams_request_timeout_ms` | `30000` | Teams: timeout of the calls to the Bot Framework API (formerly `tock_whatsapp_request_timeout_ms`, still read if the new property is not set) |
 | `tock_whatsapp_request_timeout_ms` | `30000` | WhatsApp (deprecated _On-Premise API_ connector): timeout of the calls to the WhatsApp API |
 | `tock_mattermost_request_timeout_ms` | `30000` | Mattermost: timeout of the calls to the Mattermost API |
-| `tock_slack_old_api_style` | `false` | Slack: uses the former format of the Slack API |
+| `tock_slack_old_api_style` | `false` | Slack: receives the messages of a legacy _Outgoing Webhook_ instead of the Events API (deprecated: Slack plans to remove the legacy custom integrations) |
 | `tock_api_google_chat_connector_test_send_intro_message` | `false` | Google Chat: sends an introduction message in test mode |
 | `tock_rest_connector_disabled` | `false` | Disables the REST connector used by the tests of _Tock Studio_ |
 | `tock_rest_connector_check_nlp_stats` | `false` | REST connector: returns the NLP statistics with the answer |
@@ -457,6 +462,8 @@ The vector store variables are described on the [Vector DB settings](../gen-ai/v
 | `tock_gen_ai_orchestrator_em_provider_timeout` | `4` | Timeout of the embedding calls, in seconds |
 | `tock_gen_ai_orchestrator_compressor_provider_timeout` | `7` | Timeout of the document compressor calls, in seconds |
 | `tock_gen_ai_orchestrator_compressor_vllm_max_input_tokens` | `8192` | Maximum input length (query + document) in tokens accepted by the vLLM reranking model; must match the server's `--max-model-len`; oversized documents are split into windows scored separately |
+| `tock_gen_ai_orchestrator_rag_document_max_chars` | `20000` | Maximum length, in characters, of a retrieved document sent to the answering LLM; longer documents are truncated (cut at the limit keeping the last word whole, explicit marker, warning log, `truncated` / `original_length` / `truncated_length` metadata); `0` disables it |
+| `tock_gen_ai_orchestrator_rag_document_truncation_word_completion_chars` | `100` | Maximum number of characters added past the limit to complete the last word of a truncated document (bounds the cut for content without whitespace) |
 | `tock_gen_ai_orchestrator_observability_provider_timeout` | `3` | Timeout of the observability calls, in seconds |
 | `tock_gen_ai_orchestrator_observability_provider_max_retries` | `0` | Number of retries of a failed observability call |
 | `tock_gen_ai_orchestrator_db_pool_size` | `10` | Size of the PGVector connection pool |
