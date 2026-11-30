@@ -38,6 +38,8 @@
 #                  repository but not published, and the images are built but not pushed
 #   RELEASE_DIR    directory of the clones (tock, tock-corenlp, tock-bot-open-data, tock-bot-demo, tock-docker),
 #                  defaults to the parent directory of this tock clone
+#   CENTRAL_WAIT   minutes to wait for tock-bom on Maven Central before releasing tock-bot-open-data / tock-bot-demo
+#                  (default 90)
 
 set -euo pipefail
 
@@ -107,6 +109,25 @@ published() {
   group="$(cd "$1" && mvn -q -N help:evaluate -Dexpression=project.groupId -DforceStdout)"
   artifact="$(cd "$1" && mvn -q -N help:evaluate -Dexpression=project.artifactId -DforceStdout)"
   curl -sfI "https://repo1.maven.org/maven2/${group//.//}/$artifact/$VERSION/$artifact-$VERSION.pom" >/dev/null
+}
+
+# Waits until the tock-bom of $VERSION is on Maven Central (not in dry run, where nothing is published).
+# tock-bot-open-data and tock-bot-demo take the versions of their dependencies from tock-bom: Central validates a
+# deployment against the poms it publishes, and refuses theirs ("Dependency version information is missing") while
+# tock-bom is not synced, even though the build uses the artifacts handed over by the tock job.
+wait_for_tock_bom() {
+  dry_run && return 0
+  local url="https://repo1.maven.org/maven2/ai/tock/tock-bom/$VERSION/tock-bom-$VERSION.pom"
+  local deadline=$((SECONDS + ${CENTRAL_WAIT:-90} * 60))
+  until curl -sfI "$url" >/dev/null; do
+    if ((SECONDS >= deadline)); then
+      echo "tock-bom $VERSION is still not on Maven Central after ${CENTRAL_WAIT:-90} minutes: re-run the job later" >&2
+      exit 1
+    fi
+    echo "Waiting for tock-bom $VERSION on Maven Central..."
+    sleep 60
+  done
+  echo "tock-bom $VERSION is on Maven Central"
 }
 
 # Commits the changes of a repository, when there are any, and pushes them unless in dry run
@@ -180,6 +201,7 @@ case "$step" in
       set_property "$dir/pom.xml" tock "$VERSION"
       commit_and_push "$dir" "tock $VERSION"
     fi
+    wait_for_tock_bom
     release "$dir" "$tag" perform
     ;;
 
