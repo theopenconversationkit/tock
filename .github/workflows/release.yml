@@ -3,7 +3,9 @@ name: Release
 # Releases tock, then tock-corenlp, tock-bot-open-data and tock-bot-demo, then the images of tock-docker.
 # The steps are in etc/release/release.sh, and the setup of the jobs in .github/actions/release-setup.
 #
-# - The artifacts released by a job are handed over to the next ones (artifacts maven-*): no wait for Maven Central.
+# - The artifacts released by a job are handed over to the next ones (artifacts maven-*): their builds do not wait for
+#   Maven Central. tock-bot-open-data and tock-bot-demo still wait for tock-bom on Central before deploying, as Central
+#   validates their poms against it (wait_for_tock_bom in release.sh).
 # - After a failure, "Re-run failed jobs" resumes from the failed job: the released jobs are not run again, and a job
 #   whose tag was already pushed resumes with release:perform from the tag (see release() in release.sh).
 # - In dry run (the default, and always on pull requests), the commits and tags stay on the runner, nothing is
@@ -188,7 +190,8 @@ jobs:
     name: ${{ matrix.repository }}
     needs: [check, tock]
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # up to 90 minutes waiting for tock-bom on Maven Central, then the release
+    timeout-minutes: 150
     environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry-run == false) && 'release' || '' }}
     strategy:
       fail-fast: false

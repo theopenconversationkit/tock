@@ -36,7 +36,9 @@ gh workflow run release.yml --ref master -f dry-run=false -f version=26.9.2 -f n
 - The release requires a successful [E2E](../.github/workflows/e2e.yml) run on the released commit (`skip-e2e` bypasses it),
   and the approval of a reviewer of the `release-approval` environment.
 - The tests are not run again: the release builds each project once.
-- Each job hands its artifacts over to the next ones, so that they do not wait for Maven Central.
+- Each job hands its artifacts over to the next ones, so that their builds do not wait for Maven Central.
+  tock-bot-open-data and tock-bot-demo still wait (up to 90 minutes) for `tock-bom` on Maven Central before deploying:
+  Central validates their poms, which take the versions of their dependencies from `tock-bom`.
 - After a failure, fix the cause, then use **Re-run failed jobs**: the jobs that succeeded (and published) are not run
   again. A job that failed after pushing its tag (in `release:perform`, for instance) resumes from the tag, and does not
   publish again a release already on Maven Central. If the release was published but is not synced on Maven Central
