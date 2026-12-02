@@ -30,6 +30,7 @@ import com.fasterxml.jackson.module.kotlin.readValue
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
@@ -98,7 +99,7 @@ open class HttpWebSecurityCookies : HttpWebSecurity {
             add("$cookieName=$value")
             if (cookieAuthMaxAge >= 0) {
                 add("Max-Age=$cookieAuthMaxAge")
-                add("Expires=" + DateTimeFormatter.RFC_1123_DATE_TIME.format(ZonedDateTime.now(ZoneOffset.UTC).plusSeconds(cookieAuthMaxAge)))
+                add("Expires=" + cookieExpires(ZonedDateTime.now(ZoneOffset.UTC).plusSeconds(cookieAuthMaxAge)))
             }
             if (path != null) add("Path=$path")
             add("Secure")
@@ -106,6 +107,14 @@ open class HttpWebSecurityCookies : HttpWebSecurity {
             add("SameSite=${cookieSameSite.value}")
         }.joinToString("; ")
 }
+
+/**
+ * The `Expires` date of a cookie, as Netty writes it: the day of month on two digits (`Wed, 02 Dec 2026 10:00:00 GMT`),
+ * where [DateTimeFormatter.RFC_1123_DATE_TIME] writes `Wed, 2 Dec 2026 10:00:00 GMT`.
+ */
+internal fun cookieExpires(date: ZonedDateTime): String = cookieExpiresFormatter.format(date.withZoneSameInstant(ZoneOffset.UTC))
+
+private val cookieExpiresFormatter = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US)
 
 /**
  * The user id is stored in an encrypted cookie with an expiration date (WebSecurityEncryptedCookiesHandler).
