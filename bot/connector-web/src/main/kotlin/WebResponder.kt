@@ -37,6 +37,9 @@ internal interface WebResponder {
     /** Sends a server-sent event (and starts the events if needed). */
     fun sse(data: String)
 
+    /** Ends the server-sent events, once the last answer is sent. */
+    fun end()
+
     /** Fails the request: a 500, or an aborted stream once it has started. */
     fun fail(throwable: Throwable)
 }
@@ -56,6 +59,10 @@ internal class HttpWebResponder(
         response.write(ServerSentEvents.message(data))
     }
 
+    override fun end() {
+        if (response.isStreaming) response.close()
+    }
+
     override fun fail(throwable: Throwable) {
         logger.error(throwable) { "web request failed" }
         response.fail(throwable)
@@ -72,6 +79,11 @@ internal class VertxWebResponder(
 
     override fun sse(data: String) {
         context.response().sendSseMessage(data)
+    }
+
+    override fun end() {
+        val response = context.response()
+        if (!response.ended() && !response.closed()) response.end()
     }
 
     override fun fail(throwable: Throwable) {

@@ -45,6 +45,7 @@ import ai.tock.shared.http.HttpMethod
 import ai.tock.shared.http.HttpRequest
 import ai.tock.shared.http.HttpResponse
 import ai.tock.shared.http.HttpRoutes
+import ai.tock.shared.longProperty
 import ai.tock.shared.property
 import ai.tock.shared.security.auth.spi.HttpWebSecurity
 import ai.tock.shared.security.auth.spi.HttpWebSecurityContext
@@ -56,6 +57,7 @@ import com.aallam.openai.api.model.ModelId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mu.KotlinLogging
+import java.time.Duration
 import java.util.Locale
 
 internal const val OPEN_AI_CONNECTOR_ID = "openai"
@@ -67,6 +69,9 @@ val openAIConnectorType = ConnectorType(OPEN_AI_CONNECTOR_ID)
 
 private val sseEnabled = booleanProperty("tock_web_sse", false)
 internal val supportUnstreamed = booleanProperty("tock_openai_support_unstreamed", false)
+
+/** How long a server independent route waits for the bot to answer, or to start streaming, before a 504. */
+internal val responseTimeout: Duration = Duration.ofSeconds(longProperty("tock_openai_response_timeout_seconds", 300))
 
 class OpenAIConnector internal constructor(
     val connectorId: String,
@@ -148,7 +153,7 @@ class OpenAIConnector internal constructor(
                     HttpResponse.text("Internal Server Error", 500)
                 } else {
                     handleRequest(controller, body, request.header("X-OpenWebUI-Chat-Id"), request.header("Accept-Language"), HttpOpenAIResponder(response), detached = true)
-                    response.await()
+                    response.await(responseTimeout)
                 }
             }
         }
@@ -171,7 +176,8 @@ class OpenAIConnector internal constructor(
         responder: OpenAIResponder,
         detached: Boolean = false,
     ) {
-        val timerData = BotRepository.requestTimer.start("openai_webhook")
+        // detached, the request ends before the processing of the bot: the callback measures it instead
+        val timerData = if (detached) null else BotRepository.requestTimer.start("openai_webhook")
         try {
             logger.debug { "Open AI request input : $body" }
             val request: ChatCompletionRequestWithStream = readJson(body)
@@ -189,10 +195,10 @@ class OpenAIConnector internal constructor(
             val event = request.toEvent(connectorId, chatId)
             handleEvent(connectorId, locale, event, controller, responder, emptyMap(), DialogContext.EMPTY, detached)
         } catch (t: Throwable) {
-            BotRepository.requestTimer.throwable(t, timerData)
+            timerData?.let { BotRepository.requestTimer.throwable(t, it) }
             responder.fail(t)
         } finally {
-            BotRepository.requestTimer.end(timerData)
+            timerData?.let { BotRepository.requestTimer.end(it) }
         }
     }
 
