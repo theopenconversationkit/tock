@@ -22,6 +22,7 @@ import com.google.api.client.googleapis.auth.oauth2.GooglePublicKeysManager
 import com.google.api.client.http.apache.v2.ApacheHttpTransport
 import com.google.api.client.json.JsonFactory
 import com.google.api.client.json.jackson2.JacksonFactory
+import java.io.IOException
 
 /**
  * Verifies the bearer token that Google Chat sends with its events, independently of the server.
@@ -41,12 +42,17 @@ open class GoogleChatTokenVerifier(
     /** The failure of the verification of the `Authorization` header, null if the token is valid. */
     open fun verify(authorization: String?): VerificationFailure? {
         val token = authorization?.takeIf { it.startsWith(BEARER_PREFIX) }?.substringAfter(BEARER_PREFIX)
+        if (token == null) return VerificationFailure.NO_BEARER_AUTHORISATION
         val idToken: GoogleIdToken =
-            GoogleIdToken.parse(
-                jsonFactory,
-                token ?: return VerificationFailure.NO_BEARER_AUTHORISATION,
-            )
-                ?: return VerificationFailure.CANNOT_BE_PARSED
+            try {
+                GoogleIdToken.parse(jsonFactory, token)
+            } catch (e: IllegalArgumentException) {
+                // not a JWT: refused, as an unreadable token
+                null
+            } catch (e: IOException) {
+                // a JWT whose header or payload is not JSON
+                null
+            } ?: return VerificationFailure.CANNOT_BE_PARSED
 
         return when {
             !verifier.verify(idToken) -> VerificationFailure.GLOBAL_VERIFICATION_FAILED
