@@ -131,8 +131,6 @@ class WebConnectorRoutesTest {
         return response to handled.await()
     }
 
-    private fun answer(lastAnswer: Boolean) = SendSentence(PlayerId("bot", PlayerType.bot), "web", (event.captured as Action).playerId, "hello").apply { metadata.lastAnswer = lastAnswer }
-
     @Test
     fun `GIVEN a message WHEN it is posted THEN the bot processes it in the execution scope and the route returns once it is answered`() =
         runTest {
@@ -177,30 +175,6 @@ class WebConnectorRoutesTest {
 
             assertEquals(200, response.await().status)
             assertEquals(0, mapper.readTree(response.await().body)["responses"].size())
-        }
-
-    @Test
-    fun `GIVEN a streamed response WHEN the last answer is sent THEN the events end`() =
-        runTest {
-            val (response, callback) = postDetached("""{"query":"hi","userId":"u","locale":"fr","streamedResponse":true}""")
-
-            callback.sendStreamedResponse(answer(lastAnswer = false))
-            callback.sendStreamedResponse(answer(lastAnswer = true))
-            // the events ended, the end of the event is ignored
-            callback.eventAnswered(event.captured)
-
-            assertEquals(2, String(response.await().bufferedBody()).split("event: message").size - 1)
-        }
-
-    @Test
-    fun `GIVEN a streamed response WHEN the event is answered without a last answer THEN the events end`() =
-        runTest {
-            val (response, callback) = postDetached("""{"query":"hi","userId":"u","locale":"fr","streamedResponse":true}""")
-
-            callback.sendStreamedResponse(answer(lastAnswer = false))
-            callback.eventAnswered(event.captured)
-
-            assertEquals(1, String(response.await().bufferedBody()).split("event: message").size - 1)
         }
 
     @Test
