@@ -36,8 +36,8 @@ private val mergeStreamResponse: Boolean =
  * The callback of a web request: the answer of the bot is the response of the request, sent once.
  *
  * The request is answered even when the bot sends no last answer: an event skipped (the user is locked by a
- * previous message) or answered without a last answer gets the actions sent so far, maybe none (or the end of its
- * events), and an event whose processing failed gets an error.
+ * previous message) or answered without a last answer gets the actions sent so far, maybe none, and an event whose
+ * processing failed gets an error.
  */
 internal class WebConnectorCallback(
     applicationId: String,
@@ -51,7 +51,7 @@ internal class WebConnectorCallback(
     private val messageProcessor: WebMessageProcessor,
     internal val streamedResponse: Boolean,
 ) : ConnectorCallbackBase(applicationId, webConnectorType, errorListener) {
-    /** Whether the JSON response is sent, the events ended, or the request failed: the request is answered once. */
+    /** Whether the JSON response is sent, or the request failed: the request is answered once. */
     private val answered = AtomicBoolean(false)
 
     fun addAction(action: Action) {
@@ -87,17 +87,7 @@ internal class WebConnectorCallback(
     }
 
     fun sendStreamedResponse(action: Action) {
-        if (answered.get()) return
         responder?.sse(webMapper.writeValueAsString(createResponse(listOf(action))))
-        if (action.metadata.lastAnswer) endStream()
-    }
-
-    /** Ends the server-sent events of a streamed response, once. */
-    private fun endStream() {
-        if (answered.compareAndSet(false, true)) {
-            WebRequestInfosByEvent.invalidate(eventId)
-            responder?.end()
-        }
     }
 
     override fun eventSkipped(event: Event) {
@@ -107,8 +97,8 @@ internal class WebConnectorCallback(
 
     override fun eventAnswered(event: Event) {
         super.eventAnswered(event)
-        // a streamed response is made of events: it is ended rather than answered with a JSON response
-        if (streamedResponse) endStream() else sendResponse()
+        // a streamed response is made of events: there is no JSON response to send
+        if (!streamedResponse) sendResponse()
     }
 
     override fun exceptionThrown(
