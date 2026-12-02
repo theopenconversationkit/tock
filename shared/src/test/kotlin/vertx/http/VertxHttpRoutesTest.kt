@@ -22,15 +22,20 @@ import io.vertx.core.Vertx
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.handler.BodyHandler
 import io.vertx.kotlin.coroutines.dispatcher
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.IOException
+import java.net.Socket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse.BodyHandlers
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
@@ -38,6 +43,8 @@ class VertxHttpRoutesTest {
     private lateinit var vertx: Vertx
     private var port: Int = 0
     private val client = HttpClient.newHttpClient()
+    private val pendingStarted = CompletableFuture<Unit>()
+    private val pendingCancelled = CompletableFuture<Unit>()
 
     private val routes =
         HttpRoutes {
@@ -50,6 +57,16 @@ class VertxHttpRoutesTest {
                     ).withHeader("X-Tock", "1")
             }
             get("/failure") { error("boom") }
+            get("/pending") {
+                pendingStarted.complete(Unit)
+                try {
+                    // an answer that never comes
+                    CompletableDeferred<HttpResponse>().await()
+                } catch (e: CancellationException) {
+                    pendingCancelled.complete(Unit)
+                    throw e
+                }
+            }
             get("/stream-failure") {
                 HttpResponse(200) { writer ->
                     writer.write("data: a\n\n".toByteArray())
@@ -115,5 +132,16 @@ class VertxHttpRoutesTest {
         assertFailsWith<IOException> {
             client.send(HttpRequest.newBuilder(URI("http://localhost:$port/stream-failure")).build(), BodyHandlers.ofString())
         }
+    }
+
+    @Test
+    fun `GIVEN a handler waiting for an answer WHEN the client closes the connection THEN the handler is cancelled`() {
+        Socket("localhost", port).use { socket ->
+            socket.getOutputStream().write("GET /pending HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
+            socket.getOutputStream().flush()
+            pendingStarted.get(5, TimeUnit.SECONDS)
+        }
+
+        pendingCancelled.get(5, TimeUnit.SECONDS)
     }
 }
