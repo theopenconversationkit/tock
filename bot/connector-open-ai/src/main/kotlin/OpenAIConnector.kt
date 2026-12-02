@@ -147,7 +147,7 @@ class OpenAIConnector internal constructor(
                     logger.warn { "null body for chat completion" }
                     HttpResponse.text("Internal Server Error", 500)
                 } else {
-                    handleRequest(controller, body, request.header("X-OpenWebUI-Chat-Id"), request.header("Accept-Language"), HttpOpenAIResponder(response))
+                    handleRequest(controller, body, request.header("X-OpenWebUI-Chat-Id"), request.header("Accept-Language"), HttpOpenAIResponder(response), detached = true)
                     response.await()
                 }
             }
@@ -156,13 +156,20 @@ class OpenAIConnector internal constructor(
 
     private fun json(body: String) = HttpResponse(headers = mapOf("Content-Type" to listOf("application/json")), body = body.toByteArray())
 
-    /** Handles a chat completion: the answer is sent by [responder]. */
+    /**
+     * Handles a chat completion: the answer is sent by [responder].
+     *
+     * With [detached], the bot processes the event in the execution scope of the server rather than in the caller:
+     * a server independent route returns its response as soon as it is answered or its stream started, and the
+     * processing is not cancelled when the client goes away.
+     */
     internal suspend fun handleRequest(
         controller: ConnectorController,
         body: String,
         chatId: String?,
         acceptLanguage: String?,
         responder: OpenAIResponder,
+        detached: Boolean = false,
     ) {
         val timerData = BotRepository.requestTimer.start("openai_webhook")
         try {
@@ -180,7 +187,7 @@ class OpenAIConnector internal constructor(
             }
             val locale = acceptLanguage?.let { Locale.forLanguageTag(it) } ?: defaultLocale
             val event = request.toEvent(connectorId, chatId)
-            handleEvent(connectorId, locale, event, controller, responder, emptyMap(), DialogContext.EMPTY)
+            handleEvent(connectorId, locale, event, controller, responder, emptyMap(), DialogContext.EMPTY, detached)
         } catch (t: Throwable) {
             BotRepository.requestTimer.throwable(t, timerData)
             responder.fail(t)
@@ -197,6 +204,7 @@ class OpenAIConnector internal constructor(
         responder: OpenAIResponder?,
         headersMetadata: Map<String, String>,
         transientDialogContext: DialogContext,
+        detached: Boolean = false,
     ) {
         val callback =
             OpenAIConnectorCallback(
@@ -206,14 +214,17 @@ class OpenAIConnector internal constructor(
                 eventId = event.id.toString(),
                 streamedResponse = (event as? Action)?.metadata?.streamedResponse == true,
             )
-        controller.handleUserEvent(
-            event,
+        val data =
             ConnectorData(
                 callback = callback,
                 metadata = headersMetadata,
                 transientContext = transientDialogContext,
-            ),
-        )
+            )
+        if (detached) {
+            controller.handle(event, data)
+        } else {
+            controller.handleUserEvent(event, data)
+        }
     }
 
     override suspend fun notify(
