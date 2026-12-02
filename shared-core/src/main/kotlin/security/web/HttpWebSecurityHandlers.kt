@@ -143,11 +143,24 @@ open class HttpWebSecurityEncryptedCookies(
     )
 }
 
-/** The value of the cookie [name] of the `Cookie` headers. */
-fun HttpRequest.cookie(name: String): String? =
-    headers["Cookie"]
-        .orEmpty()
-        .flatMap { it.split(';') }
-        .map { it.trim() }
-        .firstOrNull { it.substringBefore('=') == name }
-        ?.substringAfter('=')
+/** The value of the cookie [name] of the `Cookie` headers, as [cookies] reads it. */
+fun HttpRequest.cookie(name: String): String? = cookies()[name]
+
+/**
+ * The cookies of the `Cookie` headers, by name, as Vert.x (Netty) decodes them: the first of the cookies with the
+ * same name is kept (a browser sends the cookie of the most specific path first), and the double quotes around a
+ * value are removed.
+ */
+fun HttpRequest.cookies(): Map<String, String> =
+    buildMap {
+        headers["Cookie"]
+            .orEmpty()
+            .flatMap { it.split(';') }
+            .map { it.trim() }
+            .filter { it.contains('=') }
+            .forEach { cookie ->
+                putIfAbsent(cookie.substringBefore('=').trim(), cookie.substringAfter('=').trim().unquoted())
+            }
+    }
+
+private fun String.unquoted(): String = if (length >= 2 && startsWith('"') && endsWith('"')) substring(1, length - 1) else this

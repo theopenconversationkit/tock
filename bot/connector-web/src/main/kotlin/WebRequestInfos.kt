@@ -20,6 +20,7 @@ import ai.tock.bot.connector.ConnectorType
 import ai.tock.bot.connector.web.send.WebCarousel
 import ai.tock.bot.engine.action.SendSentence
 import ai.tock.shared.http.HttpRequest
+import ai.tock.shared.security.web.cookies
 import com.google.common.cache.CacheBuilder
 import io.vertx.core.MultiMap
 import io.vertx.core.http.Cookie
@@ -77,12 +78,8 @@ class WebRequestInfos private constructor(
         fun of(request: HttpRequest): WebRequestInfos =
             WebRequestInfos(
                 request.headers,
-                request.headers["Cookie"]
-                    .orEmpty()
-                    .flatMap { it.split(';') }
-                    .map { it.trim() }
-                    .filter { it.contains('=') }
-                    .associate { it.substringBefore('=') to it.substringAfter('=') },
+                // the cookies as the security reads them: the first of a name, unquoted
+                request.cookies(),
                 null,
                 Unit,
             )
