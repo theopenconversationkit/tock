@@ -20,12 +20,15 @@ import ai.tock.shared.security.auth.spi.HttpWebSecurityContext
 import ai.tock.shared.security.web.HttpWebSecurityCookies
 import ai.tock.shared.security.web.HttpWebSecurityEncryptedCookies
 import ai.tock.shared.security.web.cookie
+import ai.tock.shared.security.web.cookieExpires
 import ai.tock.shared.security.web.cookies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.time.Duration
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -42,6 +45,11 @@ class HttpWebTest {
 
         val userId = checkNotNull(result.userId)
         assertEquals(listOf("tock_user_id=$userId; Path=/io/app/web; Secure; HTTPOnly; SameSite=None"), result.setCookies)
+    }
+
+    @Test
+    fun `GIVEN a date at the beginning of a month WHEN it is the expiration of a cookie THEN its day has two digits, as Netty writes it`() {
+        assertEquals("Wed, 02 Dec 2026 08:05:09 GMT", cookieExpires(ZonedDateTime.of(2026, 12, 2, 9, 5, 9, 0, ZoneId.of("Europe/Paris"))))
     }
 
     @Test
