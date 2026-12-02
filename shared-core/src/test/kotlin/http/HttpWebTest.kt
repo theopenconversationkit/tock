@@ -20,6 +20,7 @@ import ai.tock.shared.security.auth.spi.HttpWebSecurityContext
 import ai.tock.shared.security.web.HttpWebSecurityCookies
 import ai.tock.shared.security.web.HttpWebSecurityEncryptedCookies
 import ai.tock.shared.security.web.cookie
+import ai.tock.shared.security.web.cookies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -52,6 +53,20 @@ class HttpWebTest {
         assertEquals("abc", result.userId)
         assertEquals(emptyList(), result.setCookies)
         assertEquals("1", request.cookie("other"))
+    }
+
+    @Test
+    fun `GIVEN cookies with the same name and a quoted value WHEN they are read THEN the first one is kept, unquoted`() {
+        val request =
+            HttpRequest(
+                HttpMethod.POST,
+                "/web",
+                headers = mapOf("Cookie" to listOf("tock_user_id=A; other=\"quoted\"", "tock_user_id=B")),
+            )
+
+        assertEquals("A", request.cookie("tock_user_id"))
+        assertEquals(mapOf("tock_user_id" to "A", "other" to "quoted"), request.cookies())
+        assertEquals("A", HttpWebSecurityCookies().authenticate(request, context).userId)
     }
 
     @Test
