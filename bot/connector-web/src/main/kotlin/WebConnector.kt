@@ -59,6 +59,7 @@ import ai.tock.shared.http.HttpRoutes
 import ai.tock.shared.http.ServerSentEvents
 import ai.tock.shared.jackson.mapper
 import ai.tock.shared.listProperty
+import ai.tock.shared.longProperty
 import ai.tock.shared.property
 import ai.tock.shared.propertyOrNull
 import ai.tock.shared.security.auth.spi.HttpWebSecurity
@@ -72,6 +73,7 @@ import com.fasterxml.jackson.module.kotlin.readValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mu.KotlinLogging
+import java.time.Duration
 import java.util.Locale
 import java.util.UUID
 
@@ -111,6 +113,11 @@ class WebConnector internal constructor(
         internal val corsPattern = property(CORS_PATTERN_PROPERTY, WILDCARD_CORS_PATTERN)
         internal val sseEnabled = booleanProperty("tock_web_sse", false)
         internal val directSseEnabled = booleanProperty("tock_web_direct_sse", false)
+
+        /**
+         * How long a server independent route waits for the bot to answer, or to start streaming, before a 504.
+         */
+        internal val responseTimeout: Duration = Duration.ofSeconds(longProperty("tock_web_response_timeout_seconds", 300))
 
         private val logger = KotlinLogging.logger {}
         private val messageProcessor =
@@ -179,7 +186,7 @@ class WebConnector internal constructor(
                                 val response = DeferredHttpResponse()
                                 ServerSentEvents.start(response, keepAlive = true)
                                 handleRequest(controller, WebRequestInfos.of(request), body, DialogContext.EMPTY, HttpWebResponder(response), detached = true)
-                                response.await()
+                                response.await(responseTimeout)
                             }
                         }
                     }
@@ -205,7 +212,7 @@ class WebConnector internal constructor(
                         } ?: request.bodyAsString
                     val response = DeferredHttpResponse()
                     handleRequest(controller, WebRequestInfos.of(request), body, transientContext, HttpWebResponder(response), detached = true)
-                    authentication.setCookies.fold(response.await()) { answer, cookie -> answer.withHeader("Set-Cookie", cookie) }
+                    authentication.setCookies.fold(response.await(responseTimeout)) { answer, cookie -> answer.withHeader("Set-Cookie", cookie) }
                 }
             }
         }
@@ -228,7 +235,8 @@ class WebConnector internal constructor(
         responder: WebResponder,
         detached: Boolean = false,
     ) {
-        val timerData = BotRepository.requestTimer.start("web_webhook")
+        // detached, the request ends before the processing of the bot: the callback measures it instead
+        val timerData = if (detached) null else BotRepository.requestTimer.start("web_webhook")
         try {
             logger.debug { "Web request input : $body" }
             val request: WebConnectorRequest = mapper.readValue(body)
@@ -258,10 +266,10 @@ class WebConnector internal constructor(
                 detached = detached,
             )
         } catch (t: Throwable) {
-            BotRepository.requestTimer.throwable(t, timerData)
+            timerData?.let { BotRepository.requestTimer.throwable(t, it) }
             responder.fail(t)
         } finally {
-            BotRepository.requestTimer.end(timerData)
+            timerData?.let { BotRepository.requestTimer.end(it) }
         }
     }
 
