@@ -33,12 +33,13 @@ import ai.tock.shared.security.web.HttpWebSecurityPassthrough
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -118,58 +119,89 @@ class WebConnectorRoutesTest {
         }
     }
 
-    /** Posts a message whose event the bot processes later, through the returned callback. */
-    private fun postDetached(): Pair<Deferred<HttpResponse>, () -> WebConnectorCallback> =
-        runBlocking {
-            every { controller.handle(capture(event), capture(data)) } answers { }
-            val routes = WebConnector("web", "/web", WebConnectorSecurity.Http(HttpWebSecurityPassthrough), "/public/web").routes(controller, HttpWebSecurityPassthrough)
-            val response =
-                CoroutineScope(Dispatchers.Default).async {
-                    routes.handle(HttpRequest(HttpMethod.POST, "/web", body = """{"query":"hi","userId":"u","locale":"fr"}""".toByteArray()))
-                }
-            response to { data.captured.callback as WebConnectorCallback }
-        }
+    /**
+     * Posts [body] in the background of this test: the bot processes its event later, through the returned callback.
+     * The test runs in virtual time, so that it can wait as long as the timeout of the route without delay.
+     */
+    private suspend fun TestScope.postDetached(body: String = """{"query":"hi","userId":"u","locale":"fr"}"""): Pair<Deferred<HttpResponse>, WebConnectorCallback> {
+        val handled = CompletableDeferred<WebConnectorCallback>()
+        every { controller.handle(capture(event), capture(data)) } answers { handled.complete(data.captured.callback as WebConnectorCallback) }
+        val routes = WebConnector("web", "/web", WebConnectorSecurity.Http(HttpWebSecurityPassthrough), "/public/web").routes(controller, HttpWebSecurityPassthrough)
+        val response = backgroundScope.async { routes.handle(HttpRequest(HttpMethod.POST, "/web", body = body.toByteArray())) }
+        return response to handled.await()
+    }
+
+    private fun answer(lastAnswer: Boolean) = SendSentence(PlayerId("bot", PlayerType.bot), "web", (event.captured as Action).playerId, "hello").apply { metadata.lastAnswer = lastAnswer }
 
     @Test
-    fun `GIVEN a message WHEN it is posted THEN the bot processes it in the execution scope and the route returns once it is answered`() {
-        val (response, callback) = postDetached()
-        runBlocking {
-            while (!data.isCaptured) delay(10)
-            delay(100)
+    fun `GIVEN a message WHEN it is posted THEN the bot processes it in the execution scope and the route returns once it is answered`() =
+        runTest {
+            val (response, callback) = postDetached()
+            advanceTimeBy(WebConnector.responseTimeout.minusMillis(1).toMillis())
             assertFalse(response.isCompleted)
 
-            callback().sendResponse()
+            callback.sendResponse()
 
             assertEquals(200, response.await().status)
         }
-    }
 
     @Test
-    fun `GIVEN a message WHEN its processing fails THEN the route answers an error`() {
-        val (response, callback) = postDetached()
-        runBlocking {
-            while (!data.isCaptured) delay(10)
+    fun `GIVEN a message WHEN the bot does not answer before the timeout THEN the route answers 504 and ignores the later answer`() =
+        runTest {
+            val (response, callback) = postDetached()
+            advanceTimeBy(WebConnector.responseTimeout.plusMillis(1).toMillis())
 
-            callback().exceptionThrown(event.captured, IllegalStateException("boom"))
+            assertEquals(504, response.await().status)
+            // a late answer does not fail
+            callback.sendResponse()
+        }
+
+    @Test
+    fun `GIVEN a message WHEN its processing fails THEN the route answers an error`() =
+        runTest {
+            val (response, callback) = postDetached()
+
+            callback.exceptionThrown(event.captured, IllegalStateException("boom"))
             // the error answered, a later answer is ignored
-            callback().sendResponse()
+            callback.sendResponse()
 
             assertEquals(500, response.await().status)
         }
-    }
 
     @Test
-    fun `GIVEN a message answered without a last answer WHEN the event is answered THEN the route answers the actions sent so far`() {
-        val (response, callback) = postDetached()
-        runBlocking {
-            while (!data.isCaptured) delay(10)
+    fun `GIVEN a message answered without a last answer WHEN the event is answered THEN the route answers the actions sent so far`() =
+        runTest {
+            val (response, callback) = postDetached()
 
-            callback().eventAnswered(event.captured)
+            callback.eventAnswered(event.captured)
 
             assertEquals(200, response.await().status)
             assertEquals(0, mapper.readTree(response.await().body)["responses"].size())
         }
-    }
+
+    @Test
+    fun `GIVEN a streamed response WHEN the last answer is sent THEN the events end`() =
+        runTest {
+            val (response, callback) = postDetached("""{"query":"hi","userId":"u","locale":"fr","streamedResponse":true}""")
+
+            callback.sendStreamedResponse(answer(lastAnswer = false))
+            callback.sendStreamedResponse(answer(lastAnswer = true))
+            // the events ended, the end of the event is ignored
+            callback.eventAnswered(event.captured)
+
+            assertEquals(2, String(response.await().bufferedBody()).split("event: message").size - 1)
+        }
+
+    @Test
+    fun `GIVEN a streamed response WHEN the event is answered without a last answer THEN the events end`() =
+        runTest {
+            val (response, callback) = postDetached("""{"query":"hi","userId":"u","locale":"fr","streamedResponse":true}""")
+
+            callback.sendStreamedResponse(answer(lastAnswer = false))
+            callback.eventAnswered(event.captured)
+
+            assertEquals(1, String(response.await().bufferedBody()).split("event: message").size - 1)
+        }
 
     @Test
     fun `GIVEN two cookies of the same name WHEN the infos of the request are read THEN the first one is returned`() {

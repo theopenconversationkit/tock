@@ -22,6 +22,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ChannelResult
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.charset.StandardCharsets
 import java.time.Duration
 
@@ -130,4 +131,23 @@ class DeferredHttpResponse {
     }
 
     suspend fun await(): HttpResponse = response.await()
+
+    /**
+     * Waits for the response at most [timeout]: past it, answers [timedOut] (504 by default) unless the response
+     * has been answered or started meanwhile, and the later answers are ignored.
+     */
+    suspend fun await(
+        timeout: Duration,
+        timedOut: HttpResponse = HttpResponse.text("Gateway Timeout", 504),
+    ): HttpResponse =
+        withTimeoutOrNull(timeout.toMillis()) { response.await() } ?: run {
+            timeOut(timedOut)
+            response.await()
+        }
+
+    @Synchronized
+    private fun timeOut(timedOut: HttpResponse) {
+        // a started stream has already completed the response: complete does nothing then
+        response.complete(timedOut)
+    }
 }
