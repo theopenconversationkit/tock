@@ -19,6 +19,7 @@ package ai.tock.bot.connector.openai
 import ai.tock.bot.connector.ConnectorCallbackBase
 import ai.tock.bot.engine.action.Action
 import ai.tock.bot.engine.action.SendSentence
+import ai.tock.bot.engine.event.Event
 import ai.tock.bot.engine.event.MetadataEvent
 import ai.tock.bot.engine.event.hasStreamMetadata
 import ai.tock.shared.serialization.writeJson
@@ -57,6 +58,39 @@ class OpenAIConnectorCallback internal constructor(
 
     // to manage \n
     private val endStreaming = AtomicBoolean(false)
+
+    /** Whether the response is sent, or the stream ended: the request is answered once. */
+    private val answered = AtomicBoolean(false)
+
+    override fun eventSkipped(event: Event) {
+        super.eventSkipped(event)
+        answerIfPending()
+    }
+
+    override fun eventAnswered(event: Event) {
+        super.eventAnswered(event)
+        answerIfPending()
+    }
+
+    override fun exceptionThrown(
+        event: Event,
+        throwable: Throwable,
+    ) {
+        super.exceptionThrown(event, throwable)
+        if (answered.compareAndSet(false, true)) responder?.fail(throwable)
+    }
+
+    /**
+     * Answers a request the bot has not answered with a last answer (an event skipped because the user is locked by
+     * a previous message, for example): the actions sent so far, or the end of the stream.
+     */
+    private fun answerIfPending() {
+        if (streamedResponse) {
+            if (answered.compareAndSet(false, true)) responder?.end()
+        } else {
+            sendResponse()
+        }
+    }
 
     fun addAction(action: Action) {
         actions.add(action)
@@ -104,6 +138,7 @@ class OpenAIConnectorCallback internal constructor(
         }
 
     fun sendResponse() {
+        if (!answered.compareAndSet(false, true)) return
         val messages = actions.mapNotNull { toOpenAI(it) }
         responder?.json(writeJson(OpenAIConnectorResponse(messages).toOpenAIResponse()))
     }
@@ -117,7 +152,7 @@ class OpenAIConnectorCallback internal constructor(
                     },
                 )
             }
-            if (action.metadata.lastAnswer) {
+            if (action.metadata.lastAnswer && answered.compareAndSet(false, true)) {
                 end()
             }
         }

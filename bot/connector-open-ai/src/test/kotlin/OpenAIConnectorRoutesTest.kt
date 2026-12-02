@@ -43,19 +43,28 @@ class OpenAIConnectorRoutesTest {
     private fun handle(
         request: HttpRequest,
         cookies: Boolean = false,
+        bot: (OpenAIConnectorCallback, Event) -> Unit = ::answer,
     ) = runBlocking {
         coEvery { controller.handleUserEvent(capture(event), capture(data)) } coAnswers {
-            val callback = data.captured.callback as OpenAIConnectorCallback
-            val user = (event.captured as Action).playerId
-            listOf("Hello", " world").forEachIndexed { index, text ->
-                val action = SendSentence(PlayerId("bot", PlayerType.bot), "openai", user, text).apply { metadata.lastAnswer = index == 1 }
-                if (callback.streamedResponse) callback.sendStreamedResponse(action) else callback.addAction(action)
-            }
-            if (!callback.streamedResponse) callback.sendResponse()
+            bot(data.captured.callback as OpenAIConnectorCallback, event.captured)
         }
         val security = if (cookies) HttpWebSecurityCookies() else HttpWebSecurityPassthrough
         val response = OpenAIConnector("openai", "/openai", OpenAIConnectorSecurity.Http(security)).routes(controller, security).handle(request)
         response to String(response.bufferedBody())
+    }
+
+    private fun answer(
+        callback: OpenAIConnectorCallback,
+        event: Event,
+    ) {
+        val user = (event as Action).playerId
+        listOf("Hello", " world").forEachIndexed { index, text ->
+            val action = SendSentence(PlayerId("bot", PlayerType.bot), "openai", user, text).apply { metadata.lastAnswer = index == 1 }
+            if (callback.streamedResponse) callback.sendStreamedResponse(action) else callback.addAction(action)
+        }
+        if (!callback.streamedResponse) callback.sendResponse()
+        // as the controller does after the last answer: no second answer
+        callback.eventAnswered(event)
     }
 
     private fun completion(stream: Boolean) =
@@ -73,6 +82,13 @@ class OpenAIConnectorRoutesTest {
         assertEquals(listOf("text/event-stream;charset=UTF-8"), response.headers["Content-Type"])
         assertTrue(body.startsWith("event: ping\ndata: 1\n\n"), body)
         assertTrue(body.contains("Hello") && body.contains(" world"), body)
+        assertTrue(body.endsWith("data: [DONE]\n\n"), body)
+    }
+
+    @Test
+    fun `GIVEN a streamed chat completion WHEN the bot skips the event THEN the stream is ended by DONE`() {
+        val (_, body) = handle(completion(stream = true)) { callback, event -> callback.eventSkipped(event) }
+
         assertTrue(body.endsWith("data: [DONE]\n\n"), body)
     }
 

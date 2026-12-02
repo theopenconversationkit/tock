@@ -95,6 +95,20 @@ class AlcmeonConnectorRoutesTest {
     }
 
     @Test
+    fun `GIVEN a signed message WHEN the bot skips it THEN the response is an answer without messages`() {
+        every { controller.handle(any(), capture(data)) } answers {
+            // a second message of the user while the first one is handled
+            data.captured.callback.eventSkipped(firstArg())
+        }
+
+        val response =
+            handle(HttpRequest(HttpMethod.POST, "/alcmeon/start", headers = mapOf("X-Alcmeon-Webhook-Signature" to listOf(signature)), body = body.toByteArray()))
+
+        assertEquals(200, response.status, String(response.body))
+        assertEquals(listOf("application/json"), response.headers["Content-Type"])
+    }
+
+    @Test
     fun `GIVEN an invalid signature WHEN a message is posted THEN the answer is a 403 and it is not handled`() {
         val response = handle(HttpRequest(HttpMethod.POST, "/alcmeon/handle-event", headers = mapOf("X-Alcmeon-Webhook-Signature" to listOf("wrong")), body = body.toByteArray()))
 
