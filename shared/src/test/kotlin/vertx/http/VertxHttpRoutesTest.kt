@@ -38,6 +38,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class VertxHttpRoutesTest {
     private lateinit var vertx: Vertx
@@ -67,6 +68,9 @@ class VertxHttpRoutesTest {
                     pendingCancelled.complete(Unit)
                     throw e
                 }
+            }
+            get("/stream-failure-before-write") {
+                HttpResponse(200, mapOf("Content-Type" to listOf("text/event-stream"))) { error("boom") }
             }
             get("/stream-failure") {
                 HttpResponse(200) { writer ->
@@ -138,6 +142,21 @@ class VertxHttpRoutesTest {
         assertFailsWith<IOException> {
             client.send(HttpRequest.newBuilder(URI("http://localhost:$port/stream-failure")).build(), BodyHandlers.ofString())
         }
+    }
+
+    @Test
+    fun `GIVEN a stream that fails before its first chunk WHEN it is read THEN the router answers 500 without the head of the stream`() {
+        val response =
+            client.send(HttpRequest.newBuilder(URI("http://localhost:$port/stream-failure-before-write")).build(), BodyHandlers.ofString())
+
+        assertEquals(500, response.statusCode())
+        assertTrue(
+            response
+                .headers()
+                .firstValue("Content-Type")
+                .map { !it.startsWith("text/event-stream") }
+                .orElse(true),
+        )
     }
 
     @Test

@@ -104,7 +104,9 @@ fun RoutingContext.send(response: HttpResponse) {
 
 /**
  * Sends a server independent [HttpResponse], whose [HttpResponse.stream] is written chunk by chunk.
- * A stream that fails resets the connection, so that the client sees an interrupted response.
+ * A stream that fails once its head is written resets the connection, so that the client sees an interrupted
+ * response; one that fails before rethrows with the head of the stream removed, so that the caller can still
+ * answer an error.
  */
 suspend fun RoutingContext.sendStreamed(response: HttpResponse) {
     val stream = response.stream ?: return send(response)
@@ -114,7 +116,13 @@ suspend fun RoutingContext.sendStreamed(response: HttpResponse) {
     try {
         stream { chunk -> vertxResponse.write(Buffer.buffer(chunk)).coAwait() }
     } catch (t: Throwable) {
-        if (!vertxResponse.ended() && !vertxResponse.closed()) vertxResponse.reset()
+        if (vertxResponse.headWritten()) {
+            if (!vertxResponse.ended() && !vertxResponse.closed()) vertxResponse.reset()
+        } else {
+            // nothing sent: forget the head of the stream, so that the error is answered with its own
+            vertxResponse.headers().clear()
+            vertxResponse.isChunked = false
+        }
         throw t
     }
     if (!vertxResponse.ended() && !vertxResponse.closed()) vertxResponse.end()
