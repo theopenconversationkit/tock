@@ -45,6 +45,7 @@ class VertxHttpRoutesTest {
     private val client = HttpClient.newHttpClient()
     private val pendingStarted = CompletableFuture<Unit>()
     private val pendingCancelled = CompletableFuture<Unit>()
+    private val projectCloseHandlerCalled = CompletableFuture<Unit>()
 
     private val routes =
         HttpRoutes {
@@ -80,6 +81,11 @@ class VertxHttpRoutesTest {
         vertx = Vertx.vertx()
         val router = Router.router(vertx)
         router.route().handler(BodyHandler.create())
+        // a handler of the project that releases a resource when the client goes, as Vert.x Web handlers do
+        router.route().handler { context ->
+            context.addEndHandler { if (it.failed()) projectCloseHandlerCalled.complete(Unit) }
+            context.next()
+        }
         router.install(routes, CoroutineScope(vertx.dispatcher()))
         port =
             vertx
@@ -135,7 +141,7 @@ class VertxHttpRoutesTest {
     }
 
     @Test
-    fun `GIVEN a handler waiting for an answer WHEN the client closes the connection THEN the handler is cancelled`() {
+    fun `GIVEN a handler waiting for an answer WHEN the client closes the connection THEN the handler is cancelled and the end handlers of the other handlers are called`() {
         Socket("localhost", port).use { socket ->
             socket.getOutputStream().write("GET /pending HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
             socket.getOutputStream().flush()
@@ -143,5 +149,6 @@ class VertxHttpRoutesTest {
         }
 
         pendingCancelled.get(5, TimeUnit.SECONDS)
+        projectCloseHandlerCalled.get(5, TimeUnit.SECONDS)
     }
 }
