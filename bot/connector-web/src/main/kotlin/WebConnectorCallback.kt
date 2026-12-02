@@ -27,10 +27,18 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 private val mergeStreamResponse: Boolean =
     booleanProperty("tock_web_connector_merge_stream_response", true)
 
+/**
+ * The callback of a web request: the answer of the bot is the response of the request, sent once.
+ *
+ * The request is answered even when the bot sends no last answer: an event skipped (the user is locked by a
+ * previous message) or answered without a last answer gets the actions sent so far, maybe none, and an event whose
+ * processing failed gets an error.
+ */
 internal class WebConnectorCallback(
     applicationId: String,
     errorListener: ((Throwable) -> Unit)?,
@@ -43,6 +51,9 @@ internal class WebConnectorCallback(
     private val messageProcessor: WebMessageProcessor,
     internal val streamedResponse: Boolean,
 ) : ConnectorCallbackBase(applicationId, webConnectorType, errorListener) {
+    /** Whether the JSON response is sent, or the request failed: the request is answered once. */
+    private val answered = AtomicBoolean(false)
+
     fun addAction(action: Action) {
         actions.add(action)
     }
@@ -70,6 +81,7 @@ internal class WebConnectorCallback(
     }
 
     fun sendResponse() {
+        if (!answered.compareAndSet(false, true)) return
         WebRequestInfosByEvent.invalidate(eventId)
         responder?.json(webMapper.writeValueAsString(createResponse(actions)))
     }
@@ -81,5 +93,22 @@ internal class WebConnectorCallback(
     override fun eventSkipped(event: Event) {
         super.eventSkipped(event)
         sendResponse()
+    }
+
+    override fun eventAnswered(event: Event) {
+        super.eventAnswered(event)
+        // a streamed response is made of events: there is no JSON response to send
+        if (!streamedResponse) sendResponse()
+    }
+
+    override fun exceptionThrown(
+        event: Event,
+        throwable: Throwable,
+    ) {
+        super.exceptionThrown(event, throwable)
+        if (answered.compareAndSet(false, true)) {
+            WebRequestInfosByEvent.invalidate(eventId)
+            responder?.fail(throwable)
+        }
     }
 }

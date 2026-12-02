@@ -178,7 +178,7 @@ class WebConnector internal constructor(
                             } else {
                                 val response = DeferredHttpResponse()
                                 ServerSentEvents.start(response, keepAlive = true)
-                                handleRequest(controller, WebRequestInfos.of(request), body, DialogContext.EMPTY, HttpWebResponder(response))
+                                handleRequest(controller, WebRequestInfos.of(request), body, DialogContext.EMPTY, HttpWebResponder(response), detached = true)
                                 response.await()
                             }
                         }
@@ -204,7 +204,7 @@ class WebConnector internal constructor(
                             json.put("userId", userId).toString()
                         } ?: request.bodyAsString
                     val response = DeferredHttpResponse()
-                    handleRequest(controller, WebRequestInfos.of(request), body, transientContext, HttpWebResponder(response))
+                    handleRequest(controller, WebRequestInfos.of(request), body, transientContext, HttpWebResponder(response), detached = true)
                     authentication.setCookies.fold(response.await()) { answer, cookie -> answer.withHeader("Set-Cookie", cookie) }
                 }
             }
@@ -213,13 +213,20 @@ class WebConnector internal constructor(
 
     override fun getOrchestrationHandlers(): OrchestrationHandlers = WebOrchestration.handlers(this)
 
-    /** Handles a web request: the answer is sent by [responder]. */
+    /**
+     * Handles a web request: the answer is sent by [responder].
+     *
+     * With [detached], the bot processes the event in the execution scope of the server rather than in the caller:
+     * a server independent route returns its response as soon as it is answered or its stream started, and the
+     * processing is not cancelled when the client goes away.
+     */
     internal suspend fun handleRequest(
         controller: ConnectorController,
         requestInfos: WebRequestInfos,
         body: String,
         transientContext: DialogContext,
         responder: WebResponder,
+        detached: Boolean = false,
     ) {
         val timerData = BotRepository.requestTimer.start("web_webhook")
         try {
@@ -239,7 +246,17 @@ class WebConnector internal constructor(
 
             val event = request.toEvent(applicationId)
             WebRequestInfosByEvent.put(event.id.toString(), requestInfos)
-            handleEvent(applicationId, request.locale, event, controller, responder, extraHeadersAsMetadata(requestInfos), transientDialogContext = transientContext, errorListener = null)
+            handleEvent(
+                applicationId,
+                request.locale,
+                event,
+                controller,
+                responder,
+                extraHeadersAsMetadata(requestInfos),
+                transientDialogContext = transientContext,
+                errorListener = null,
+                detached = detached,
+            )
         } catch (t: Throwable) {
             BotRepository.requestTimer.throwable(t, timerData)
             responder.fail(t)
@@ -257,6 +274,7 @@ class WebConnector internal constructor(
         headersMetadata: Map<String, String>,
         errorListener: ((Throwable) -> Unit)?,
         transientDialogContext: DialogContext,
+        detached: Boolean = false,
     ) {
         val callback =
             WebConnectorCallback(
@@ -273,14 +291,17 @@ class WebConnector internal constructor(
             // Uniquely identify each response, so they can be reconciled between SSE and POST
             callback.addMetadata(MetadataEvent.responseId(UUID.randomUUID(), applicationId))
         }
-        controller.handleUserEvent(
-            event,
+        val data =
             ConnectorData(
                 callback = callback,
                 metadata = headersMetadata,
                 transientContext = transientDialogContext,
-            ),
-        )
+            )
+        if (detached) {
+            controller.handle(event, data)
+        } else {
+            controller.handleUserEvent(event, data)
+        }
     }
 
     override suspend fun notify(
