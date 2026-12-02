@@ -58,6 +58,8 @@ import com.fasterxml.jackson.module.kotlin.readValue
 import com.github.salomonbrys.kodein.instance
 import com.microsoft.bot.schema.Activity
 import com.microsoft.bot.schema.ActivityTypes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import mu.KotlinLogging
 import java.time.Duration
 import java.util.Locale
@@ -120,7 +122,10 @@ internal class TeamsConnector(
                                 throw NoMessageException("The activity received is not a message")
                             }
                             logger.debug { "check authentication..." }
-                            authenticateBotConnectorService.checkRequestValidity(jwkHandler, { request.header(it) }, activity)
+                            // the check blocks (runBlocking): not on the event loop
+                            withContext(Dispatchers.IO) {
+                                authenticateBotConnectorService.checkRequestValidity(jwkHandler, { request.header(it) }, activity)
+                            }
                             logger.debug { "authentication checked" }
                             executor.executeBlocking {
                                 logger.debug { "sentence created..." }
