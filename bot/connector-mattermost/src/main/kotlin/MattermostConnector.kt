@@ -78,8 +78,10 @@ class MattermostConnector(
                 // see https://developers.mattermost.com/integrate/webhooks/outgoing/
                 val requestTimerData = BotRepository.requestTimer.start("mattermost_webhook")
                 try {
+                    // the media type, without its parameters (charset=utf-8, for example)
+                    val mediaType = request.header("Content-Type")?.substringBefore(';')?.trim()
                     val body =
-                        when (request.header("Content-Type")) {
+                        when (mediaType?.lowercase()) {
                             "application/x-www-form-urlencoded" -> mapper.writeValueAsString(formAttributes(request.bodyAsString))
 
                             // else consider application/json

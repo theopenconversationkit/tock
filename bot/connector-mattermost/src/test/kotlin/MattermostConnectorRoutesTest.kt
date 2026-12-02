@@ -67,6 +67,16 @@ class MattermostConnectorRoutesTest {
     }
 
     @Test
+    fun `GIVEN an URL encoded form with a charset WHEN it is posted THEN its attributes are decoded`() {
+        post(
+            "channel_id=c&channel_name=town&team_domain=d&team_id=t&text=tock+bonjour&trigger_word=tock&token=outgoing&user_id=u&user_name=julien&timestamp=12",
+            "application/x-www-form-urlencoded; charset=UTF-8",
+        )
+
+        assertEquals("bonjour", (event.captured as SendSentence).stringText)
+    }
+
+    @Test
     fun `GIVEN an invalid token WHEN a message is posted THEN the answer is a 400 and it is not handled`() {
         val response =
             post(
