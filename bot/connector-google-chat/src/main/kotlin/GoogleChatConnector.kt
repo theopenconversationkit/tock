@@ -39,6 +39,8 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.github.salomonbrys.kodein.instance
 import com.google.api.services.chat.v1.HangoutsChat
 import com.google.api.services.chat.v1.model.Message
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import mu.KotlinLogging
 import java.time.Duration
 
@@ -97,7 +99,8 @@ class GoogleChatConnector(
         HttpRoutes {
             post(path) { request ->
                 val authorization = request.header("Authorization")
-                val failure = tokenVerifier.verify(authorization)
+                // the verifier may fetch the certificates of Google: not on the event loop
+                val failure = withContext(Dispatchers.IO) { tokenVerifier.verify(authorization) }
                 if (failure != null) {
                     logger.error { "Token ($authorization) verification failed. Cause : $failure" }
                     return@post HttpResponse.status(403)
