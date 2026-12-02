@@ -24,7 +24,9 @@ import io.vertx.ext.web.Route
 import io.vertx.ext.web.Router
 import io.vertx.ext.web.RoutingContext
 import io.vertx.kotlin.coroutines.coAwait
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import mu.KotlinLogging
 import ai.tock.shared.http.HttpMethod as TockHttpMethod
@@ -38,6 +40,8 @@ private val logger = KotlinLogging.logger {}
  * Each handler runs in a coroutine of [scope], usually the verticle that owns the router: like the handlers
  * of a coroutine router, it must not block, and switches to another dispatcher for blocking work.
  * The body is read from the [io.vertx.ext.web.handler.BodyHandler] that [ai.tock.shared.vertx.WebVerticle] installs.
+ * The coroutine is cancelled when the connection closes before the response ends, so that a handler waiting for
+ * an answer that never comes does not stay suspended in [scope] once the client has gone.
  *
  * @return the created Vert.x routes, so that the caller can remove them
  */
@@ -47,18 +51,24 @@ fun Router.install(
 ): List<Route> =
     routes.routes.map { route ->
         route(VertxHttpMethod.valueOf(route.method.name), route.path).handler { context ->
-            scope.launch {
-                try {
-                    context.sendStreamed(route.handler(context.toHttpRequest()))
-                } catch (t: Throwable) {
-                    if (context.response().headWritten()) {
-                        // a failed stream: sendStreamed has already aborted the response
-                        logger.error(t) { "streamed response failed" }
-                    } else {
-                        context.fail(t)
+            val job =
+                scope.launch(start = CoroutineStart.LAZY) {
+                    try {
+                        context.sendStreamed(route.handler(context.toHttpRequest()))
+                    } catch (e: CancellationException) {
+                        // the client has gone, or the scope is cancelled: there is nobody to answer
+                        throw e
+                    } catch (t: Throwable) {
+                        if (context.response().headWritten()) {
+                            // a failed stream: sendStreamed has already aborted the response
+                            logger.error(t) { "streamed response failed" }
+                        } else {
+                            context.fail(t)
+                        }
                     }
                 }
-            }
+            context.response().closeHandler { job.cancel(CancellationException("the connection is closed")) }
+            job.start()
         }
     }
 
