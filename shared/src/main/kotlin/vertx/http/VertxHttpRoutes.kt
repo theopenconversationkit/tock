@@ -67,7 +67,11 @@ fun Router.install(
                         }
                     }
                 }
-            context.response().closeHandler { job.cancel(CancellationException("the connection is closed")) }
+            // an end handler of the context rather than the close handler of the response: Vert.x keeps a single
+            // close handler, and the end handlers are the way handlers share it (Vert.x Web handlers use them)
+            context.addEndHandler { result ->
+                if (result.failed()) job.cancel(CancellationException("the connection is closed", result.cause()))
+            }
             job.start()
         }
     }
