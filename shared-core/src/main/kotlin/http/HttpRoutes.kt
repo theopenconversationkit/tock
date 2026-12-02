@@ -134,7 +134,8 @@ class HttpRoutes(
         method: HttpMethod,
     ): Pair<HttpRoute, HttpRequest>? =
         declared.firstNotNullOfOrNull { route ->
-            route.match(method, request.path)?.let { route to request.withPathParameters(it) }
+            // as Vert.x, on the normalized path: dot segments removed, unreserved characters decoded
+            route.match(method, request.normalizedPath)?.let { route to request.withPathParameters(it) }
         }
 
     /**
@@ -153,7 +154,7 @@ class HttpRoutes(
     }
 
     private fun notFoundOrNotAllowed(request: HttpRequest): HttpResponse {
-        val allowed = declared.filter { it.matchPath(request.path) != null }.map { it.method }.toSet()
+        val allowed = declared.filter { it.matchPath(request.normalizedPath) != null }.map { it.method }.toSet()
         return if (allowed.isEmpty()) {
             HttpResponse.status(404)
         } else {

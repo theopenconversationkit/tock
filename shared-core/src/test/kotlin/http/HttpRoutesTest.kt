@@ -60,6 +60,14 @@ class HttpRoutesTest {
         }
 
     @Test
+    fun `GIVEN a path with dot segments WHEN it is handled THEN it is routed on its normalized path`() =
+        runBlocking {
+            assertEquals("messenger 42 hi", String(routes.handle(request(HttpMethod.POST, "/webhook/./messenger/42", "hi")).body))
+            assertEquals("messenger 42 hi", String(routes.handle(request(HttpMethod.POST, "/x/../webhook/messenger/42", "hi")).body))
+            assertEquals(405, routes.handle(request(HttpMethod.GET, "/webhook/./messenger/42")).status)
+        }
+
+    @Test
     fun `GIVEN a route WHEN the path has extra slashes THEN it still matches`() {
         assertEquals(emptyMap(), HttpRoute(HttpMethod.GET, "/healthcheck") { HttpResponse.status() }.match(HttpMethod.GET, "/healthcheck/"))
         assertNull(HttpRoute(HttpMethod.GET, "/healthcheck") { HttpResponse.status() }.match(HttpMethod.POST, "/healthcheck"))
