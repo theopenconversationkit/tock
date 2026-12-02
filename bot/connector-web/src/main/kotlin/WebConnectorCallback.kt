@@ -69,6 +69,13 @@ internal interface WebStreamScheduler {
     fun cancel(id: Long)
 }
 
+/**
+ * The callback of a web request: the answer of the bot is the response of the request, sent once.
+ *
+ * The request is answered even when the bot sends no last answer: an event skipped (the user is locked by a
+ * previous message) or answered without a last answer gets the actions sent so far, maybe none, and an event whose
+ * processing failed gets an error.
+ */
 internal class WebConnectorCallback(
     applicationId: String,
     errorListener: ((Throwable) -> Unit)?,
@@ -110,6 +117,9 @@ internal class WebConnectorCallback(
 
     // Rendered text of the previous partial frame, to send only what changed in delta mode
     private var lastRenderedText = ""
+
+    /** Whether the JSON response is sent, or the request failed: the request is answered once. */
+    private val answered = AtomicBoolean(false)
 
     fun addAction(action: Action) {
         actions.add(action)
@@ -179,6 +189,7 @@ internal class WebConnectorCallback(
         }
 
     fun sendResponse() {
+        if (!answered.compareAndSet(false, true)) return
         WebRequestInfosByEvent.invalidate(eventId)
         responder?.json(webMapper.writeValueAsString(createResponse(actions, finalEnvelope = true)))
     }
@@ -287,6 +298,23 @@ internal class WebConnectorCallback(
     override fun eventSkipped(event: Event) {
         super.eventSkipped(event)
         sendResponse()
+    }
+
+    override fun eventAnswered(event: Event) {
+        super.eventAnswered(event)
+        // a streamed response is made of events: there is no JSON response to send
+        if (!streamedResponse) sendResponse()
+    }
+
+    override fun exceptionThrown(
+        event: Event,
+        throwable: Throwable,
+    ) {
+        super.exceptionThrown(event, throwable)
+        if (answered.compareAndSet(false, true)) {
+            WebRequestInfosByEvent.invalidate(eventId)
+            responder?.fail(throwable)
+        }
     }
 }
 

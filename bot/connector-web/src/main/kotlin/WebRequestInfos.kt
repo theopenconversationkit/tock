@@ -65,7 +65,7 @@ class WebRequestInfos private constructor(
         streamedResponse: SendSentence? = null,
     ) : this(
         headers.names().associateWith { headers.getAll(it) },
-        cookies.associate { it.name to it.value },
+        firstValues(cookies.map { it.name to it.value }),
         streamedResponse,
         Unit,
     )
@@ -73,6 +73,9 @@ class WebRequestInfos private constructor(
     internal constructor(request: HttpServerRequest) : this(request.headers(), request.cookies())
 
     internal companion object {
+        /** The first value of each name, as [firstCookie] returns: a later cookie of the same name does not replace it. */
+        private fun firstValues(cookies: List<Pair<String, String>>): Map<String, String> = LinkedHashMap<String, String>().apply { cookies.forEach { (name, value) -> putIfAbsent(name, value) } }
+
         /** The infos of a request of a server independent route. */
         fun of(request: HttpRequest): WebRequestInfos =
             WebRequestInfos(
@@ -82,7 +85,8 @@ class WebRequestInfos private constructor(
                     .flatMap { it.split(';') }
                     .map { it.trim() }
                     .filter { it.contains('=') }
-                    .associate { it.substringBefore('=') to it.substringAfter('=') },
+                    .map { it.substringBefore('=') to it.substringAfter('=') }
+                    .let(::firstValues),
                 null,
                 Unit,
             )

@@ -26,15 +26,21 @@ import ai.tock.bot.engine.user.PlayerType
 import ai.tock.shared.http.DeferredHttpResponse
 import ai.tock.shared.http.HttpMethod
 import ai.tock.shared.http.HttpRequest
+import ai.tock.shared.http.HttpResponse
 import ai.tock.shared.jackson.mapper
 import ai.tock.shared.security.web.HttpWebSecurityCookies
 import ai.tock.shared.security.web.HttpWebSecurityPassthrough
-import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -44,7 +50,7 @@ class WebConnectorRoutesTest {
     private val data = slot<ConnectorData>()
 
     private fun connector(cookies: Boolean): WebConnector {
-        coEvery { controller.handleUserEvent(capture(event), capture(data)) } coAnswers {
+        every { controller.handle(capture(event), capture(data)) } answers {
             val callback = data.captured.callback as WebConnectorCallback
             val user = (event.captured as Action).playerId
             callback.addAction(SendSentence(PlayerId("bot", PlayerType.bot), "web", user, "hello ${user.id}"))
@@ -110,5 +116,65 @@ class WebConnectorRoutesTest {
             assertEquals("event: message\ndata: {\"a\":1}\n\n{\"end\":true}", body.await())
             assertEquals(listOf("text/event-stream;charset=UTF-8"), deferred.await().headers["Content-Type"])
         }
+    }
+
+    /** Posts a message whose event the bot processes later, through the returned callback. */
+    private fun postDetached(): Pair<Deferred<HttpResponse>, () -> WebConnectorCallback> =
+        runBlocking {
+            every { controller.handle(capture(event), capture(data)) } answers { }
+            val routes = WebConnector("web", "/web", WebConnectorSecurity.Http(HttpWebSecurityPassthrough), "/public/web").routes(controller, HttpWebSecurityPassthrough)
+            val response =
+                CoroutineScope(Dispatchers.Default).async {
+                    routes.handle(HttpRequest(HttpMethod.POST, "/web", body = """{"query":"hi","userId":"u","locale":"fr"}""".toByteArray()))
+                }
+            response to { data.captured.callback as WebConnectorCallback }
+        }
+
+    @Test
+    fun `GIVEN a message WHEN it is posted THEN the bot processes it in the execution scope and the route returns once it is answered`() {
+        val (response, callback) = postDetached()
+        runBlocking {
+            while (!data.isCaptured) delay(10)
+            delay(100)
+            assertFalse(response.isCompleted)
+
+            callback().sendResponse()
+
+            assertEquals(200, response.await().status)
+        }
+    }
+
+    @Test
+    fun `GIVEN a message WHEN its processing fails THEN the route answers an error`() {
+        val (response, callback) = postDetached()
+        runBlocking {
+            while (!data.isCaptured) delay(10)
+
+            callback().exceptionThrown(event.captured, IllegalStateException("boom"))
+            // the error answered, a later answer is ignored
+            callback().sendResponse()
+
+            assertEquals(500, response.await().status)
+        }
+    }
+
+    @Test
+    fun `GIVEN a message answered without a last answer WHEN the event is answered THEN the route answers the actions sent so far`() {
+        val (response, callback) = postDetached()
+        runBlocking {
+            while (!data.isCaptured) delay(10)
+
+            callback().eventAnswered(event.captured)
+
+            assertEquals(200, response.await().status)
+            assertEquals(0, mapper.readTree(response.await().body)["responses"].size())
+        }
+    }
+
+    @Test
+    fun `GIVEN two cookies of the same name WHEN the infos of the request are read THEN the first one is returned`() {
+        val infos = WebRequestInfos.of(HttpRequest(HttpMethod.POST, "/web", headers = mapOf("Cookie" to listOf("sid=specific; sid=generic"))))
+
+        assertEquals("specific", infos.firstCookie("sid"))
     }
 }

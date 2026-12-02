@@ -27,7 +27,7 @@ import ai.tock.shared.http.HttpMethod
 import ai.tock.shared.http.HttpRequest
 import ai.tock.shared.security.web.HttpWebSecurityCookies
 import ai.tock.shared.security.web.HttpWebSecurityPassthrough
-import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.runBlocking
@@ -45,7 +45,7 @@ class OpenAIConnectorRoutesTest {
         cookies: Boolean = false,
         bot: (OpenAIConnectorCallback, Event) -> Unit = ::answer,
     ) = runBlocking {
-        coEvery { controller.handleUserEvent(capture(event), capture(data)) } coAnswers {
+        every { controller.handle(capture(event), capture(data)) } answers {
             bot(data.captured.callback as OpenAIConnectorCallback, event.captured)
         }
         val security = if (cookies) HttpWebSecurityCookies() else HttpWebSecurityPassthrough
