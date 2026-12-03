@@ -15,6 +15,7 @@
  */
 package ai.tock.bot.connector.teams.auth
 
+import ai.tock.bot.connector.teams.token.TokenHandler
 import ai.tock.shared.devEnvironment
 import com.microsoft.bot.schema.Activity
 import com.nimbusds.jose.JOSEException
@@ -35,6 +36,7 @@ import java.util.Date
 @Suppress("PropertyName")
 internal class AuthenticateBotConnectorService(
     private val appId: String,
+    tenantId: String = TokenHandler.DEFAULT_TENANT_ID,
 ) {
     private val logger = KotlinLogging.logger {}
 
@@ -49,6 +51,21 @@ internal class AuthenticateBotConnectorService(
             )
         const val BEARER_PREFIX = "Bearer "
     }
+
+    /**
+     * Issuers accepted for Bot Framework Emulator tokens: those of the Bot Framework tenant,
+     * plus those of the bot's own tenant for a Single Tenant bot.
+     */
+    private val emulatorIssuers: List<String> =
+        if (tenantId == TokenHandler.DEFAULT_TENANT_ID) {
+            ISSUER_BOT_FWK_EMULATOR
+        } else {
+            ISSUER_BOT_FWK_EMULATOR +
+                listOf(
+                    "https://sts.windows.net/$tenantId/",
+                    "https://login.microsoftonline.com/$tenantId/v2.0",
+                )
+        }
 
     /**
      * Here we check the token header validity.
@@ -114,7 +131,7 @@ internal class AuthenticateBotConnectorService(
             if (!authorizationHeader.contains(BEARER_PREFIX)) throw ForbiddenException("Authorization Header does not contains the Bearer scheme")
             val token = authorizationHeader.removePrefix(BEARER_PREFIX)
             val signedJWT = SignedJWT.parse(token)
-            if (!ISSUER_BOT_FWK_EMULATOR.contains(signedJWT.jwtClaimsSet.issuer)) {
+            if (!emulatorIssuers.contains(signedJWT.jwtClaimsSet.issuer)) {
                 logger.error("Invalid issuer : ${signedJWT.jwtClaimsSet.issuer}")
                 throw ForbiddenException("Issuer is not valid")
             }

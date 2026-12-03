@@ -27,6 +27,7 @@ import ai.tock.bot.connector.teams.messages.TeamsBotTextMessage
 import ai.tock.bot.connector.teams.messages.TeamsCardAction
 import ai.tock.bot.connector.teams.messages.TeamsCarousel
 import ai.tock.bot.connector.teams.messages.TeamsHeroCard
+import ai.tock.bot.connector.teams.token.TokenHandler
 import ai.tock.shared.resourceAsString
 import kotlin.reflect.KClass
 
@@ -47,7 +48,7 @@ internal object TeamsConnectorProvider : ConnectorProvider {
                 path = path,
                 appId = parameters.getValue(APP_ID),
                 appPassword = parameters.getValue(PASSWORD),
-                tenantId = parameters[TENANT_ID]?.takeIf { it.isNotBlank() } ?: "botframework.com",
+                tenantId = TokenHandler.normalizeTenantId(parameters[TENANT_ID]),
             )
         }
     }

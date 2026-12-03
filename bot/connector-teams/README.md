@@ -54,6 +54,10 @@ for more information.
 ## Configure the connector Teams in Tock Studio
 You'll need your local endpoint, your appId and your password.
 
+If the bot is registered as a _Single Tenant_ app in Azure, also set the optional `tenantId` field
+to the ID (GUID) or domain name of its Microsoft Entra ID tenant: the access token is then requested from this tenant
+instead of `botframework.com`. Leave it empty for a _Multi Tenant_ bot.
+
 ![](statics/connector_teams.png)
 
 ## Talk to your bot on teams

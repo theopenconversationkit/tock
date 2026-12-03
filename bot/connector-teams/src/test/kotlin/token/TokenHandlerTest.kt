@@ -1,0 +1,112 @@
+/*
+ * Copyright (C) 2017/2025 SNCF Connect & Tech
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package ai.tock.bot.connector.teams.token
+
+import ai.tock.bot.connector.teams.token.TokenHandler.Companion.DEFAULT_TENANT_ID
+import ai.tock.bot.connector.teams.token.TokenHandler.Companion.normalizeTenantId
+import ai.tock.shared.addJacksonConverter
+import ai.tock.shared.create
+import ai.tock.shared.retrofitBuilderWithTimeoutAndLogger
+import mu.KotlinLogging
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class TokenHandlerTest {
+    private val logger = KotlinLogging.logger {}
+    private lateinit var server: MockWebServer
+
+    @BeforeEach
+    fun startServer() {
+        server = MockWebServer()
+        server.start()
+    }
+
+    @AfterEach
+    fun stopServer() {
+        server.shutdown()
+    }
+
+    private fun tokenHandler(tenantId: String): TokenHandler =
+        TokenHandler("fakeId", "fakePassword", tenantId).apply {
+            loginApi =
+                retrofitBuilderWithTimeoutAndLogger(30000, logger)
+                    .baseUrl(server.url("/"))
+                    .addJacksonConverter(teamsMapper)
+                    .build()
+                    .create()
+        }
+
+    @Test
+    fun `blank or missing tenant id falls back to the Bot Framework tenant`() {
+        assertEquals(DEFAULT_TENANT_ID, normalizeTenantId(null))
+        assertEquals(DEFAULT_TENANT_ID, normalizeTenantId(""))
+        assertEquals(DEFAULT_TENANT_ID, normalizeTenantId("  \n"))
+    }
+
+    @Test
+    fun `tenant id is trimmed`() {
+        assertEquals(
+            "72f988bf-86f1-41af-91ab-2d7cd011db47",
+            normalizeTenantId(" 72f988bf-86f1-41af-91ab-2d7cd011db47\n"),
+        )
+        assertEquals("contoso.onmicrosoft.com", normalizeTenantId("contoso.onmicrosoft.com "))
+    }
+
+    @Test
+    fun `tenant id that is neither a GUID nor a domain is rejected`() {
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId("contoso/../common") }
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId("my tenant") }
+    }
+
+    @Test
+    fun `token is requested from the configured tenant`() {
+        server.enqueue(
+            MockResponse()
+                .addHeader("Content-Type", "application/json")
+                .setBody("""{"token_type":"Bearer","expires_in":3600,"ext_expires_in":3600,"access_token":"aToken"}"""),
+        )
+
+        val handler = tokenHandler("72f988bf-86f1-41af-91ab-2d7cd011db47")
+        handler.checkToken()
+
+        assertEquals("aToken", handler.token)
+        assertEquals("/72f988bf-86f1-41af-91ab-2d7cd011db47/oauth2/v2.0/token", server.takeRequest().path)
+    }
+
+    @Test
+    fun `token request failure reports the HTTP status and the Azure AD error`() {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(400)
+                .setBody("""{"error":"invalid_request","error_description":"AADSTS90002: Tenant not found."}"""),
+        )
+
+        val handler = tokenHandler("unknown.onmicrosoft.com")
+        val e = assertFailsWith<IllegalStateException> { handler.checkToken() }
+
+        val message = e.message.orEmpty()
+        assertTrue(message.contains("unknown.onmicrosoft.com"), message)
+        assertTrue(message.contains("HTTP 400"), message)
+        assertTrue(message.contains("AADSTS90002"), message)
+    }
+}

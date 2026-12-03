@@ -38,8 +38,31 @@ import kotlin.concurrent.fixedRateTimer
 class TokenHandler(
     private val appId: String,
     private val password: String,
-    private val tenantId: String = "botframework.com",
+    private val tenantId: String = DEFAULT_TENANT_ID,
 ) {
+    companion object {
+        /**
+         * The tenant used by multi-tenant bots (the default for Azure Bot registrations).
+         */
+        const val DEFAULT_TENANT_ID = "botframework.com"
+
+        private val tenantIdPattern = Regex("[A-Za-z0-9.-]+")
+
+        /**
+         * Returns the trimmed [tenantId], or [DEFAULT_TENANT_ID] if it is null or blank.
+         *
+         * @throws IllegalArgumentException if the tenant id is neither a GUID nor a domain name
+         */
+        fun normalizeTenantId(tenantId: String?): String {
+            val trimmed = tenantId?.trim()
+            if (trimmed.isNullOrEmpty()) return DEFAULT_TENANT_ID
+            require(tenantIdPattern.matches(trimmed)) {
+                "Invalid Teams tenant id '$trimmed': expected the Azure AD tenant GUID or domain name"
+            }
+            return trimmed
+        }
+    }
+
     private val logger = KotlinLogging.logger {}
 
     @Volatile
@@ -98,6 +121,12 @@ class TokenHandler(
                     clientId = appId,
                     clientSecret = password,
                 ).execute()
+        if (!response.isSuccessful) {
+            error(
+                "Unable to get a Microsoft access token for tenant '$tenantId' " +
+                    "(HTTP ${response.code()}): ${response.errorBody()?.string()}",
+            )
+        }
         val body = response.body() ?: error("empty access token")
         token = body.accessToken
         tokenExpiration = Instant.now().plus(body.expiresIn, ChronoUnit.SECONDS)
