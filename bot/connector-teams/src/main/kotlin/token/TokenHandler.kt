@@ -145,16 +145,22 @@ class TokenHandler(
         connectorId: String,
         msInterval: Long = 60 * 60 * 1000L,
     ) {
+        checkTokenAndLogError()
+        // the timer is started even if the first token request failed, so that the token is requested again later
+        tokenTimerTask =
+            fixedRateTimer(
+                name = "microsoft-api-token-handling-$connectorId",
+                initialDelay = msInterval,
+                period = msInterval,
+            ) {
+                // an exception thrown here would stop the timer for good
+                checkTokenAndLogError()
+            }
+    }
+
+    private fun checkTokenAndLogError() {
         try {
             checkToken()
-            tokenTimerTask =
-                fixedRateTimer(
-                    name = "microsoft-api-token-handling-$connectorId",
-                    initialDelay = 0L,
-                    period = msInterval,
-                ) {
-                    checkToken()
-                }
         } catch (e: Exception) {
             logger.error(e)
         }

@@ -41,6 +41,7 @@ import retrofit2.http.Body
 import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.Url
+import java.io.IOException
 
 internal class TeamsClient(
     private val tokenHandler: TokenHandler,
@@ -168,7 +169,14 @@ internal class TeamsClient(
 
     private inner class CustomInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
-            tokenHandler.checkToken()
+            try {
+                tokenHandler.checkToken()
+            } catch (e: IOException) {
+                throw e
+            } catch (e: Exception) {
+                // OkHttp expects an IOException from an interceptor
+                throw IOException("Unable to get a Microsoft access token: ${e.message}", e)
+            }
 
             var request = chain.request()
             request =

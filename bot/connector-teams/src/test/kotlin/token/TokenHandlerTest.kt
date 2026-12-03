@@ -111,6 +111,28 @@ class TokenHandlerTest {
     }
 
     @Test
+    fun `token collector retries after a failed first request`() {
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(503)) }
+        server.enqueue(
+            MockResponse()
+                .addHeader("Content-Type", "application/json")
+                .setBody("""{"token_type":"Bearer","expires_in":3600,"ext_expires_in":3600,"access_token":"aToken"}"""),
+        )
+
+        val handler = tokenHandler(DEFAULT_TENANT_ID)
+        handler.launchTokenCollector("connectorId", msInterval = 100)
+        try {
+            val deadline = System.currentTimeMillis() + 5000
+            while (handler.token == null && System.currentTimeMillis() < deadline) {
+                Thread.sleep(50)
+            }
+            assertEquals("aToken", handler.token)
+        } finally {
+            handler.stopTokenCollector()
+        }
+    }
+
+    @Test
     fun `token request failure reports the HTTP status and the Azure AD error`() {
         server.enqueue(
             MockResponse()

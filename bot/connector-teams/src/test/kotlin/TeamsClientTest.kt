@@ -23,12 +23,15 @@ import ai.tock.shared.create
 import ai.tock.shared.longProperty
 import ai.tock.shared.retrofitBuilderWithTimeoutAndLogger
 import com.microsoft.bot.schema.Activity
+import com.microsoft.bot.schema.ActivityTypes
+import com.microsoft.bot.schema.ConversationAccount
 import mu.KotlinLogging
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -97,6 +100,29 @@ class TeamsClientTest {
         assertFailsWith(IllegalStateException::class) {
             tokenHandler.checkToken()
         }
+        server.shutdown()
+    }
+
+    @Test
+    fun `token failure while sending a message is reported as an IOException`() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(400).setBody("AADSTS90002: Tenant not found."))
+        tokenHandler.loginApi =
+            retrofitBuilderWithTimeoutAndLogger(30000, logger)
+                .baseUrl(server.url("/"))
+                .addJacksonConverter(tokenHandler.teamsMapper)
+                .build()
+                .create()
+        val activity =
+            Activity(ActivityTypes.MESSAGE).apply {
+                id = "1"
+                serviceUrl = server.url("/").toString()
+                conversation = ConversationAccount().apply { id = "conversation" }
+            }
+
+        val e = assertFailsWith<IOException> { TeamsClient(tokenHandler).sendMessage(activity, TeamsBotTextMessage("plop")) }
+
+        assertTrue(e.message.orEmpty().contains("AADSTS90002"), e.message)
         server.shutdown()
     }
 

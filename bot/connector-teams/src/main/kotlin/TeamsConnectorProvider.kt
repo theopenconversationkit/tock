@@ -53,6 +53,14 @@ internal object TeamsConnectorProvider : ConnectorProvider {
         }
     }
 
+    override fun check(connectorConfiguration: ConnectorConfiguration): List<String> =
+        super.check(connectorConfiguration) +
+            listOfNotNull(
+                runCatching { TokenHandler.normalizeTenantId(connectorConfiguration.parameters[TENANT_ID]) }
+                    .exceptionOrNull()
+                    ?.message,
+            )
+
     override fun configuration(): ConnectorTypeConfiguration =
         ConnectorTypeConfiguration(
             teamsConnectorType,
