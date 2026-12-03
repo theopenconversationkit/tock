@@ -401,7 +401,6 @@ export class Sentence extends EntityContainer {
   statusDisplayed(): string {
     switch (this.status) {
       case SentenceStatus.deleted:
-
         return 'shared.sentence-training-entry.status.deleted';
       case SentenceStatus.inbox:
         return 'shared.sentence-training-entry.status.inbox';
@@ -411,6 +410,22 @@ export class Sentence extends EntityContainer {
         return 'shared.sentence-training-entry.status.validated';
     }
     return 'shared.sentence-training-entry.status.unknown';
+  }
+
+  /**
+   * The Nebular status (theme color) of the sentence status, used to tell statuses apart at a glance.
+   */
+  statusTheme(): 'info' | 'success' | 'danger' | 'warning' {
+    switch (this.status) {
+      case SentenceStatus.deleted:
+        return 'danger';
+      case SentenceStatus.inbox:
+        return 'info';
+      case SentenceStatus.model:
+      case SentenceStatus.validated:
+        return 'success';
+    }
+    return 'warning';
   }
 
   clone(): Sentence {

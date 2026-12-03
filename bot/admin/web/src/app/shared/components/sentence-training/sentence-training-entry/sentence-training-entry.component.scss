@@ -73,34 +73,46 @@
   color: var(--text-basic-color);
 }
 
+// Colored dot telling sentence statuses apart at a glance; the status text keeps the default (contrasted) color
+.sentence-status-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.25rem;
+  border-radius: 50%;
+  vertical-align: middle;
+
+  @each $status in (info, success, danger, warning) {
+    &.sentence-status-dot-#{$status} {
+      background-color: var(--color-#{$status}-default);
+    }
+  }
+}
+
+// The number of buttons depends on the mode, the user role and standAlone: let them wrap
 .actions-grid {
-  display: grid;
-  grid-template-columns: repeat(8, auto);
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.8rem;
   align-items: center;
-  justify-content: start;
   width: 100%;
   margin-top: 0.75rem;
   margin-bottom: 0.25rem;
 
   button {
-    width: 38px;
-    height: 38px;
-    padding: 0 !important;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     transition: transform 0.2s ease, box-shadow 0.2s ease;
 
     &.action-button-active {
       transform: scale(1.15);
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+      box-shadow: var(--shadow);
     }
   }
 }
 
+// In narrow layouts (sentence dialog open, create-story), the quick actions go below the sentence instead of squeezing it
 .sentence-header-zone {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   width: 100%;
@@ -109,7 +121,7 @@
 }
 
 tock-sentence-training-sentence {
-  flex: 1;
+  flex: 1 1 12rem;
   min-width: 0;
   word-break: break-word;
 }
@@ -120,46 +132,15 @@ tock-sentence-training-sentence {
   flex-shrink: 0;
   align-items: center;
 
-  button {
-    height: 38px !important;
-    padding: 0 0.75rem !important;
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    background: transparent !important;
-    border: none !important;
-    box-shadow: none !important;
-    border-radius: 20px !important;
-    nb-icon {
-      font-size: 1.25rem !important;
-      color: var(--text-hint-color) !important;
-      transition: color 0.15s ease;
-    }
+  // Ghost basic Nebular buttons: theme-aware background, hover, active and focus states
+  .btn-text {
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: none;
+  }
 
-    .btn-text {
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--text-hint-color);
-      transition: color 0.15s ease;
-      text-transform: none;
-    }
-
-    &:hover,
-    &:focus-visible {
-      background: var(--button-ghost-basic-hover-background-color) !important;
-
-      nb-icon, .btn-text {
-        color: var(--text-basic-color) !important;
-      }
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--color-primary-default) !important;
-      outline-offset: 2px;
-    }
-
-    &:active {
-      background: var(--button-ghost-basic-active-background-color) !important;
-    }
+  button:focus-visible {
+    outline: 2px solid var(--color-primary-default);
+    outline-offset: 2px;
   }
 }

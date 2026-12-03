@@ -24,6 +24,7 @@
             nbButton
             ghost
             shape="round"
+            size="small"
             [nbTooltip]="'shared.sentence-training-entry.copy-sentence' | transloco"
             (click)="copySentence()"
           >
@@ -35,6 +36,7 @@
             nbButton
             ghost
             shape="round"
+            size="small"
             [nbTooltip]="'shared.sentence-training-entry.test-sentence' | transloco"
             (click)="testDialogSentence()"
           >
@@ -58,11 +60,16 @@
 
       <div class="font-size-small text-muted unselectable d-flex justify-content-end align-items-center mt-auto pr-3">
         <div>
-          <time>{{ sentence.creationDate | date: 'd MMMM yyyy HH:mm:ss':undefined:dateLocale }}</time>
+          <time>{{ sentence.creationDate | localizedDate }}</time>
           <span
             class="sentence-status text-uppercase mx-1"
             [nbTooltip]="'shared.sentence-training-entry.sentence-status' | transloco"
           >
+            <span
+              class="sentence-status-dot"
+              [ngClass]="'sentence-status-dot-' + sentence.statusTheme()"
+              aria-hidden="true"
+            ></span>
             {{ sentence.statusDisplayed() | transloco }}
           </span>
           <span [nbTooltip]="'shared.sentence-training-entry.sentence-configuration' | transloco">{{ sentence.configuration }}</span>
@@ -227,7 +234,6 @@
           [ghost]="!isActionButtonHighlighted(Action.VALIDATE)"
           [outline]="isActionButtonSuggested(Action.VALIDATE)"
           shape="round"
-          size="large"
           [disabled]="savingIntent"
           (click)="handleAction(Action.VALIDATE)"
         >
@@ -240,7 +246,6 @@
           status="info"
           [ghost]="!isActionButtonHighlighted('review')"
           shape="round"
-          size="large"
           [disabled]="savingIntent"
           (click)="askForReview()"
         >
@@ -256,7 +261,6 @@
           [ghost]="!isActionButtonHighlighted(Action.UNKNOWN)"
           [outline]="isActionButtonSuggested(Action.UNKNOWN)"
           shape="round"
-          size="large"
           [disabled]="savingIntent"
           (click)="handleAction(Action.UNKNOWN)"
         >
@@ -273,7 +277,6 @@
           [ghost]="!isActionButtonHighlighted(Action.RAGEXCLUDED)"
           [outline]="isActionButtonSuggested(Action.RAGEXCLUDED)"
           shape="round"
-          size="large"
           [disabled]="savingIntent"
           (click)="handleAction(Action.RAGEXCLUDED)"
         >
@@ -287,7 +290,6 @@
           status="danger"
           ghost
           shape="round"
-          size="large"
           [disabled]="savingIntent"
           (click)="handleAction(Action.DELETE)"
         >
@@ -299,7 +301,6 @@
           [nbTooltip]="'shared.sentence-training-entry.create-new-intent' | transloco"
           ghost
           shape="round"
-          size="large"
           (click)="createNewIntent()"
         >
           <nb-icon icon="compass"></nb-icon>
@@ -311,7 +312,6 @@
           [nbTooltip]="'shared.sentence-training-entry.create-faq' | transloco"
           ghost
           shape="round"
-          size="large"
           (click)="redirectToFaqManagement()"
         >
           <nb-icon icon="chat-left-text"></nb-icon>
@@ -322,7 +322,6 @@
           [nbTooltip]="'shared.sentence-training-entry.show-dialog' | transloco"
           ghost
           shape="round"
-          size="large"
           status="info"
           (click)="showDetails()"
         >

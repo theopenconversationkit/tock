@@ -65,11 +65,6 @@ export class SentenceTrainingEntryComponent implements OnInit, DoCheck, OnDestro
 
   getSentenceId = getSentenceId;
 
-  // Maps the active transloco language to an Angular locale, so dates (e.g. creation date) render localized
-  get dateLocale(): string {
-    return this.transloco.getActiveLang() === 'fr' ? 'fr' : 'en-US';
-  }
-
   /**
    * True while an intent created from this sentence is being saved: the sentence is not yet associated with it,
    * so the actions that save the sentence are disabled (they would save it with its previous intent).
