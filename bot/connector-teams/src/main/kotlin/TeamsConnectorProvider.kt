@@ -27,6 +27,7 @@ import ai.tock.bot.connector.teams.messages.TeamsBotTextMessage
 import ai.tock.bot.connector.teams.messages.TeamsCardAction
 import ai.tock.bot.connector.teams.messages.TeamsCarousel
 import ai.tock.bot.connector.teams.messages.TeamsHeroCard
+import ai.tock.bot.connector.teams.token.TokenHandler
 import ai.tock.shared.resourceAsString
 import kotlin.reflect.KClass
 
@@ -36,6 +37,7 @@ import kotlin.reflect.KClass
 internal object TeamsConnectorProvider : ConnectorProvider {
     private const val APP_ID = "appId"
     private const val PASSWORD = "password"
+    private const val TENANT_ID = "tenantId"
 
     override val connectorType: ConnectorType get() = teamsConnectorType
 
@@ -46,9 +48,18 @@ internal object TeamsConnectorProvider : ConnectorProvider {
                 path = path,
                 appId = parameters.getValue(APP_ID),
                 appPassword = parameters.getValue(PASSWORD),
+                tenantId = TokenHandler.normalizeTenantId(parameters[TENANT_ID]),
             )
         }
     }
+
+    override fun check(connectorConfiguration: ConnectorConfiguration): List<String> =
+        super.check(connectorConfiguration) +
+            listOfNotNull(
+                runCatching { TokenHandler.normalizeTenantId(connectorConfiguration.parameters[TENANT_ID]) }
+                    .exceptionOrNull()
+                    ?.message,
+            )
 
     override fun configuration(): ConnectorTypeConfiguration =
         ConnectorTypeConfiguration(
@@ -63,6 +74,11 @@ internal object TeamsConnectorProvider : ConnectorProvider {
                     "password",
                     PASSWORD,
                     true,
+                ),
+                ConnectorTypeConfigurationField(
+                    "Tenant ID (optional, for Single Tenant bots)",
+                    TENANT_ID,
+                    false,
                 ),
             ),
             resourceAsString("/teams.svg"),

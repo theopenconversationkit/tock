@@ -15,6 +15,7 @@
  */
 package ai.tock.bot.connector.teams.auth
 
+import ai.tock.bot.connector.teams.token.TokenHandler
 import ai.tock.shared.devEnvironment
 import com.microsoft.bot.schema.Activity
 import com.nimbusds.jose.JOSEException
@@ -23,6 +24,7 @@ import com.nimbusds.jose.crypto.ECDSAVerifier
 import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.nimbusds.jose.jwk.ECKey
 import com.nimbusds.jose.jwk.RSAKey
+import com.nimbusds.jwt.JWTClaimsSet
 import com.nimbusds.jwt.SignedJWT
 import io.vertx.core.MultiMap
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +37,7 @@ import java.util.Date
 @Suppress("PropertyName")
 internal class AuthenticateBotConnectorService(
     private val appId: String,
+    tenantId: String = TokenHandler.DEFAULT_TENANT_ID,
 ) {
     private val logger = KotlinLogging.logger {}
 
@@ -49,6 +52,23 @@ internal class AuthenticateBotConnectorService(
             )
         const val BEARER_PREFIX = "Bearer "
     }
+
+    /**
+     * Issuers accepted for Bot Framework Emulator tokens: those of the Bot Framework tenant,
+     * plus those of the bot's own tenant for a Single Tenant bot.
+     */
+    internal val emulatorIssuers: List<String> =
+        TokenHandler.normalizeTenantId(tenantId).let { tenant ->
+            if (tenant == TokenHandler.DEFAULT_TENANT_ID) {
+                ISSUER_BOT_FWK_EMULATOR
+            } else {
+                ISSUER_BOT_FWK_EMULATOR +
+                    listOf(
+                        "https://sts.windows.net/$tenant/",
+                        "https://login.microsoftonline.com/$tenant/v2.0",
+                    )
+            }
+        }
 
     /**
      * Here we check the token header validity.
@@ -114,12 +134,12 @@ internal class AuthenticateBotConnectorService(
             if (!authorizationHeader.contains(BEARER_PREFIX)) throw ForbiddenException("Authorization Header does not contains the Bearer scheme")
             val token = authorizationHeader.removePrefix(BEARER_PREFIX)
             val signedJWT = SignedJWT.parse(token)
-            if (!ISSUER_BOT_FWK_EMULATOR.contains(signedJWT.jwtClaimsSet.issuer)) {
+            if (!emulatorIssuers.contains(signedJWT.jwtClaimsSet.issuer)) {
                 logger.error("Invalid issuer : ${signedJWT.jwtClaimsSet.issuer}")
                 throw ForbiddenException("Issuer is not valid")
             }
             if (!signedJWT.jwtClaimsSet.audience.contains(appId)) throw ForbiddenException("Audience is not valid")
-            if (signedJWT.jwtClaimsSet.getClaim("azp") != appId) throw ForbiddenException("AppId claim is not valid")
+            if (emulatorTokenAppId(signedJWT.jwtClaimsSet) != appId) throw ForbiddenException("AppId claim is not valid")
             checkValidity(signedJWT)
             checkSignature(signedJWT, jwkHandler)
         } catch (e: Exception) {
@@ -127,6 +147,17 @@ internal class AuthenticateBotConnectorService(
         }
         return true
     }
+
+    /**
+     * The app id of an Emulator token: v1.0 tokens carry it in the "appid" claim, v2.0 tokens in the "azp" claim.
+     * As in the Bot Framework SDK, a token without version is a v1.0 token, and a token of another version has no valid app id.
+     */
+    internal fun emulatorTokenAppId(claims: JWTClaimsSet): Any? =
+        when (claims.getClaim("ver") ?: "1.0") {
+            "1.0" -> claims.getClaim("appid")
+            "2.0" -> claims.getClaim("azp")
+            else -> null
+        }
 
     /**
      * @see https://docs.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication?view=azure-bot-service-4.0#connector-to-bot

@@ -23,12 +23,16 @@ import ai.tock.shared.create
 import ai.tock.shared.longProperty
 import ai.tock.shared.retrofitBuilderWithTimeoutAndLogger
 import com.microsoft.bot.schema.Activity
+import com.microsoft.bot.schema.ActivityTypes
+import com.microsoft.bot.schema.ConversationAccount
 import mu.KotlinLogging
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import java.io.IOException
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -43,6 +47,8 @@ class TeamsClientTest {
     @BeforeEach
     internal fun resetToken() {
         tokenHandler.token = null
+        // the tests share the token handler: a failure of a test must not be reused by the next one
+        tokenHandler.failureRetryDelay = Duration.ZERO
     }
 
     @Test
@@ -65,13 +71,17 @@ class TeamsClientTest {
             ).baseUrl("http://${server.hostName}:${server.port}/").addJacksonConverter(tokenHandler.teamsMapper).build().create()
 
         tokenHandler.launchTokenCollector("connectorID")
-        // Sleep to let the time to fetchToken() async method to execute
-        Thread.sleep(1000)
-        assertEquals(
-            "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsIng1dCI6Im5iQ3dXMTF3M1hrQi14VWFYd0tSU0xqTUhHUSIsImtpZCI6Im5iQ3dXMTF3M1hrQi14VWFYd0tSU0xqTUhHUSJ9.eyJhdWQiOiJodHRwczovL2FwaS5ib3RmcmFtZXdvcmsuY29tIiwiaXNzIjoiaHR0cHM6Ly9zdHMud2luZG93cy5uZXQvZDZkNDk0MjAtZjM5Yi00ZGY3LWExZGMtZDU5YTkzNTg3MWRiLyIsImlhdCI6MTU0NzY0ODM0MywibmJmIjoxNTQ3NjQ4MzQzLCJleHAiOjE1NDc2NTIyNDMsImFpbyI6IjQySmdZS2laKzB2bTg0NmMvTlY1QjNPMExFT1hBZ0E9IiwiYXBwaWQiOiI5MjQyNzQxMC03ZGRjLTQxMTItYjJiOC1lNWE0ZjliN2ZkN2MiLCJhcHBpZGFjciI6IjEiLCJpZHAiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC9kNmQ0OTQyMC1mMzliLTRkZjctYTFkYy1kNTlhOTM1ODcxZGIvIiwidGlkIjoiZDZkNDk0MjAtZjM5Yi00ZGY3LWExZGMtZDU5YTkzNTg3MWRiIiwidXRpIjoiX3BZcDF3MnJzVUcyV1pSdjRRUXBBQSIsInZlciI6IjEuMCJ9.fBXBiXgv_cmsq-0EpZ-zsaGrmtCCkR20kRUNENqWSechZFpyCBaSOSeB9xdvhi2SId8HLXN1tQtwA-u4yPwlLBseXpbv1vCCh1Z6ASB9BmjqYJUk3RNZuGKbf5VDJMYlweeC_FNIV6OiIId9y0gHfuDBRcaYaJwGKVUeGfyYXBMT3ReY3_dYp5POc4eIm6wlLxscCkUKtNiPCxVviQywE3sMYdaH-3Y8rUuSTKB3cqYgIxyvas4Ld42rsWsHv1TFRG8dRO-nPCjBMYwZ_cTIcB1M0F1bipTS39-ij22IV5Cvvs_bzvzLNQPv6mO2MptLL8m-QHUqx_hAyhzeBeJtYw",
-            tokenHandler.token,
-        )
-        server.shutdown()
+        try {
+            // Sleep to let the time to fetchToken() async method to execute
+            Thread.sleep(1000)
+            assertEquals(
+                "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsIng1dCI6Im5iQ3dXMTF3M1hrQi14VWFYd0tSU0xqTUhHUSIsImtpZCI6Im5iQ3dXMTF3M1hrQi14VWFYd0tSU0xqTUhHUSJ9.eyJhdWQiOiJodHRwczovL2FwaS5ib3RmcmFtZXdvcmsuY29tIiwiaXNzIjoiaHR0cHM6Ly9zdHMud2luZG93cy5uZXQvZDZkNDk0MjAtZjM5Yi00ZGY3LWExZGMtZDU5YTkzNTg3MWRiLyIsImlhdCI6MTU0NzY0ODM0MywibmJmIjoxNTQ3NjQ4MzQzLCJleHAiOjE1NDc2NTIyNDMsImFpbyI6IjQySmdZS2laKzB2bTg0NmMvTlY1QjNPMExFT1hBZ0E9IiwiYXBwaWQiOiI5MjQyNzQxMC03ZGRjLTQxMTItYjJiOC1lNWE0ZjliN2ZkN2MiLCJhcHBpZGFjciI6IjEiLCJpZHAiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC9kNmQ0OTQyMC1mMzliLTRkZjctYTFkYy1kNTlhOTM1ODcxZGIvIiwidGlkIjoiZDZkNDk0MjAtZjM5Yi00ZGY3LWExZGMtZDU5YTkzNTg3MWRiIiwidXRpIjoiX3BZcDF3MnJzVUcyV1pSdjRRUXBBQSIsInZlciI6IjEuMCJ9.fBXBiXgv_cmsq-0EpZ-zsaGrmtCCkR20kRUNENqWSechZFpyCBaSOSeB9xdvhi2SId8HLXN1tQtwA-u4yPwlLBseXpbv1vCCh1Z6ASB9BmjqYJUk3RNZuGKbf5VDJMYlweeC_FNIV6OiIId9y0gHfuDBRcaYaJwGKVUeGfyYXBMT3ReY3_dYp5POc4eIm6wlLxscCkUKtNiPCxVviQywE3sMYdaH-3Y8rUuSTKB3cqYgIxyvas4Ld42rsWsHv1TFRG8dRO-nPCjBMYwZ_cTIcB1M0F1bipTS39-ij22IV5Cvvs_bzvzLNQPv6mO2MptLL8m-QHUqx_hAyhzeBeJtYw",
+                tokenHandler.token,
+            )
+        } finally {
+            tokenHandler.stopTokenCollector()
+            server.shutdown()
+        }
     }
 
     @Test
@@ -98,6 +108,57 @@ class TeamsClientTest {
             tokenHandler.checkToken()
         }
         server.shutdown()
+    }
+
+    @Test
+    fun `token failure while sending a message is reported as an IOException`() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(400).setBody("AADSTS90002: Tenant not found."))
+        tokenHandler.loginApi =
+            retrofitBuilderWithTimeoutAndLogger(30000, logger)
+                .baseUrl(server.url("/"))
+                .addJacksonConverter(tokenHandler.teamsMapper)
+                .build()
+                .create()
+        val activity =
+            Activity(ActivityTypes.MESSAGE).apply {
+                id = "1"
+                serviceUrl = server.url("/").toString()
+                conversation = ConversationAccount().apply { id = "conversation" }
+            }
+
+        try {
+            val e = assertFailsWith<IOException> { TeamsClient(tokenHandler).sendMessage(activity, TeamsBotTextMessage("plop")) }
+
+            assertTrue(e.message.orEmpty().contains("AADSTS90002"), e.message)
+            assertEquals(1, Regex("Unable to get a Microsoft access token").findAll(e.message.orEmpty()).count(), e.message)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `unreachable token endpoint is reported as a token failure`() {
+        val server = MockWebServer()
+        server.start()
+        val url = server.url("/")
+        server.shutdown()
+        tokenHandler.loginApi =
+            retrofitBuilderWithTimeoutAndLogger(30000, logger)
+                .baseUrl(url)
+                .addJacksonConverter(tokenHandler.teamsMapper)
+                .build()
+                .create()
+        val activity =
+            Activity(ActivityTypes.MESSAGE).apply {
+                id = "1"
+                serviceUrl = url.toString()
+                conversation = ConversationAccount().apply { id = "conversation" }
+            }
+
+        val e = assertFailsWith<IOException> { TeamsClient(tokenHandler).sendMessage(activity, TeamsBotTextMessage("plop")) }
+
+        assertTrue(e.message.orEmpty().startsWith("Unable to get a Microsoft access token"), e.message)
     }
 
     @Test

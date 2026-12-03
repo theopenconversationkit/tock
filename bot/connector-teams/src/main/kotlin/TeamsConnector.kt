@@ -69,16 +69,17 @@ internal class TeamsConnector(
     private val path: String,
     val appId: String,
     val appPassword: String,
+    val tenantId: String = TokenHandler.DEFAULT_TENANT_ID,
 ) : ConnectorBase(teamsConnectorType, setOf(CAROUSEL)) {
     companion object {
         private val logger = KotlinLogging.logger {}
     }
 
-    private var tokenHandler = TokenHandler(appId, appPassword)
+    private var tokenHandler = TokenHandler(appId, appPassword, tenantId)
     private val client = TeamsClient(tokenHandler)
     private val jwkHandler = JWKHandler()
     private val executor: Executor by injector.instance()
-    private val authenticateBotConnectorService = AuthenticateBotConnectorService(appId)
+    private val authenticateBotConnectorService = AuthenticateBotConnectorService(appId, tenantId)
 
     override fun unregister(controller: ConnectorController) {
         super.unregister(controller)

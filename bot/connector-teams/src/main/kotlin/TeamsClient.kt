@@ -41,6 +41,8 @@ import retrofit2.http.Body
 import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.Url
+import java.io.IOException
+import java.io.InterruptedIOException
 
 internal class TeamsClient(
     private val tokenHandler: TokenHandler,
@@ -95,7 +97,8 @@ internal class TeamsClient(
                 ).execute()
         if (!messageResponse.isSuccessful) {
             logger.warn {
-                "Microsoft Login Api Error : ${messageResponse.code()} // ${messageResponse.errorBody()}"
+                "Unable to send the message to the Bot Connector service (HTTP ${messageResponse.code()}): " +
+                    messageResponse.errorBody()?.string()
             }
         }
     }
@@ -167,7 +170,16 @@ internal class TeamsClient(
 
     private inner class CustomInterceptor : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
-            tokenHandler.checkToken()
+            try {
+                tokenHandler.checkToken()
+            } catch (e: InterruptedIOException) {
+                // an interrupted thread is not a token failure
+                throw e
+            } catch (e: Exception) {
+                // OkHttp expects an IOException from an interceptor; the message tells the token request apart from the message sending
+                val prefix = "Unable to get a Microsoft access token"
+                throw IOException(e.message?.takeIf { it.startsWith(prefix) } ?: "$prefix: ${e.message}", e)
+            }
 
             var request = chain.request()
             request =
