@@ -363,6 +363,7 @@
       "copy-sentence": "Copier la phrase",
       "test-sentence": "Tester cette phrase dans un dialogue",
       "sentence-status": "Statut de la phrase",
+      "update-date": "Date de modification",
       "status": {
         "deleted": "Supprimée",
         "inbox": "À entraîner",

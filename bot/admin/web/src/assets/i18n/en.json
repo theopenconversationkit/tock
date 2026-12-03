@@ -363,6 +363,7 @@
       "copy-sentence": "Copy sentence",
       "test-sentence": "Test this sentence in a dialog",
       "sentence-status": "Sentence status",
+      "update-date": "Modification date",
       "status": {
         "deleted": "Deleted",
         "inbox": "Inbox",
