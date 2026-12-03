@@ -58,6 +58,9 @@ If the bot is registered as a _Single Tenant_ app in Azure, also set the optiona
 to the ID (GUID) or domain name of its Microsoft Entra ID tenant: the access token is then requested from this tenant
 instead of `botframework.com`. Leave it empty for a _Multi Tenant_ bot.
 
+Prefer the tenant GUID to its domain name: the tokens of the Bot Framework Emulator identify the tenant by its GUID,
+so a bot configured with a domain name cannot be tested with the Emulator.
+
 ![](statics/connector_teams.png)
 
 ## Talk to your bot on teams

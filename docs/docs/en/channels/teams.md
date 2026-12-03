@@ -26,7 +26,7 @@ with the [Bot Framework REST API](https://learn.microsoft.com/azure/bot-service/
     |-------|-------------|
     | `appId` | App ID of the bot in the Bot Framework / Azure Bot Service |
     | `password` | Password (client secret) of the bot |
-    | `tenantId` | Optional: for a _Single Tenant_ bot, the ID (GUID) or domain name of its Microsoft Entra ID tenant. Leave empty for a _Multi Tenant_ bot (`botframework.com` is used) |
+    | `tenantId` | Optional: for a _Single Tenant_ bot, the ID (GUID) or domain name of its Microsoft Entra ID tenant. Leave empty for a _Multi Tenant_ bot (`botframework.com` is used). Prefer the GUID: it is required to test the bot with the Bot Framework Emulator |
 
 3. Set the messaging endpoint of the bot to the URL of the connector,
    for instance `https://<bot-host>/io/<namespace>/<bot>/teams`.
