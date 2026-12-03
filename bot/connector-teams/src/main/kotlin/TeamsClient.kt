@@ -173,7 +173,8 @@ internal class TeamsClient(
                 tokenHandler.checkToken()
             } catch (e: Exception) {
                 // OkHttp expects an IOException from an interceptor; the message tells the token request apart from the message sending
-                throw IOException("Unable to get a Microsoft access token: ${e.message}", e)
+                val prefix = "Unable to get a Microsoft access token"
+                throw IOException(e.message?.takeIf { it.startsWith(prefix) } ?: "$prefix: ${e.message}", e)
             }
 
             var request = chain.request()

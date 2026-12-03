@@ -27,6 +27,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.time.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
@@ -48,8 +49,20 @@ class TokenHandlerTest {
         server.shutdown()
     }
 
-    private fun tokenHandler(tenantId: String): TokenHandler =
+    private fun tokenResponse(
+        token: String,
+        expiresIn: Long = 3600,
+    ): MockResponse =
+        MockResponse()
+            .addHeader("Content-Type", "application/json")
+            .setBody("""{"token_type":"Bearer","expires_in":$expiresIn,"ext_expires_in":$expiresIn,"access_token":"$token"}""")
+
+    private fun tokenHandler(
+        tenantId: String,
+        failureRetryDelay: Duration = Duration.ZERO,
+    ): TokenHandler =
         TokenHandler("fakeId", "fakePassword", tenantId).apply {
+            this.failureRetryDelay = failureRetryDelay
             loginApi =
                 retrofitBuilderWithTimeoutAndLogger(30000, logger)
                     .baseUrl(server.url("/"))
@@ -95,6 +108,9 @@ class TokenHandlerTest {
         assertFailsWith<IllegalArgumentException> { normalizeTenantId("my tenant") }
         assertFailsWith<IllegalArgumentException> { normalizeTenantId("..") }
         assertFailsWith<IllegalArgumentException> { normalizeTenantId(".contoso.com") }
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId("contoso..com") }
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId("contoso-.com") }
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId("contoso.-com") }
     }
 
     @Test
@@ -129,6 +145,54 @@ class TokenHandlerTest {
                 Thread.sleep(50)
             }
             assertEquals("aToken", handler.token)
+        } finally {
+            handler.stopTokenCollector()
+        }
+    }
+
+    @Test
+    fun `a recent failure is reused instead of sending a new token request`() {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("AADSTS90002: Tenant not found."))
+        val handler = tokenHandler(DEFAULT_TENANT_ID, failureRetryDelay = Duration.ofMinutes(1))
+
+        assertFailsWith<IllegalStateException> { handler.checkToken() }
+        val e = assertFailsWith<IllegalStateException> { handler.checkToken() }
+
+        assertTrue(e.message.orEmpty().contains("AADSTS90002"), e.message)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `a token request is sent again once the failure retry delay is over`() {
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(tokenResponse("aToken"))
+        val handler = tokenHandler(DEFAULT_TENANT_ID, failureRetryDelay = Duration.ofMillis(100))
+
+        assertFailsWith<IllegalStateException> { handler.checkToken() }
+        Thread.sleep(200)
+        handler.checkToken()
+
+        assertEquals("aToken", handler.token)
+    }
+
+    @Test
+    fun `the refresh timer renews the token before it expires`() {
+        server.enqueue(tokenResponse("firstToken", expiresIn = 300))
+        server.enqueue(tokenResponse("secondToken"))
+        val handler = tokenHandler(DEFAULT_TENANT_ID)
+
+        handler.checkToken()
+        // expires in 5 minutes: still valid to send a message
+        handler.checkToken()
+        assertEquals(1, server.requestCount)
+
+        handler.launchTokenCollector("connectorId", msInterval = 100)
+        try {
+            val deadline = System.currentTimeMillis() + 5000
+            while (handler.token != "secondToken" && System.currentTimeMillis() < deadline) {
+                Thread.sleep(50)
+            }
+            assertEquals("secondToken", handler.token)
         } finally {
             handler.stopTokenCollector()
         }

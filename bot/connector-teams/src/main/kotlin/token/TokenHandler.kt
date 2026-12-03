@@ -26,6 +26,7 @@ import ai.tock.shared.retrofitBuilderWithTimeoutAndLogger
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.PropertyNamingStrategies.SnakeCaseStrategy.INSTANCE
 import mu.KotlinLogging
+import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.Timer
@@ -51,7 +52,25 @@ class TokenHandler(
          */
         const val DEFAULT_TENANT_ID = "botframework.com"
 
-        private val tenantIdPattern = Regex("[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
+        /**
+         * A GUID or a domain name (lower case): labels separated by dots, that neither start nor end with a dash.
+         */
+        private val tenantIdPattern = Regex("[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")
+
+        /**
+         * A token is renewed before sending a message when it expires within this delay.
+         */
+        private val EXPIRATION_MARGIN: Duration = Duration.ofSeconds(10)
+
+        /**
+         * The refresh timer renews the token when it expires within this delay, so that messages seldom wait for a token.
+         */
+        private val REFRESH_MARGIN: Duration = Duration.ofMinutes(10)
+
+        /**
+         * Default period of the refresh timer: shorter than [REFRESH_MARGIN].
+         */
+        private const val DEFAULT_REFRESH_INTERVAL_MS: Long = 5 * 60 * 1000L
 
         /**
          * Multi-tenant endpoints of Microsoft Entra ID: they are not tenants, and cannot issue client credentials tokens.
@@ -108,24 +127,47 @@ class TokenHandler(
             .create()
 
     /**
+     * After a failed token request, the following requests fail with the same error during this delay,
+     * instead of each sending a new token request (and waiting for its timeout).
+     */
+    internal var failureRetryDelay: Duration = Duration.ofSeconds(10)
+
+    @Volatile
+    private var lastFailure: Pair<Instant, String>? = null
+
+    /**
      * Requests a new token if there is none or if it is expired.
+     */
+    fun checkToken() = checkToken(EXPIRATION_MARGIN)
+
+    /**
+     * Requests a new token if there is none or if it expires within [margin].
      *
      * Synchronized, so that concurrent messages and the refresh timer request a single token.
      */
     @Synchronized
-    fun checkToken() {
-        if (this.token == null || isTokenExpired()) {
+    private fun checkToken(margin: Duration) {
+        if (token != null && !expiresWithin(margin)) return
+        lastFailure
+            ?.takeIf { (failureDate, _) -> Instant.now().isBefore(failureDate.plus(failureRetryDelay)) }
+            ?.let { (_, message) -> error("$message (not retried yet: the token request failed less than ${failureRetryDelay.seconds} s ago)") }
+        try {
             fetchToken()
+            lastFailure = null
+        } catch (e: Exception) {
+            lastFailure = Instant.now() to (e.message ?: e.toString())
+            throw e
         }
     }
 
     /**
      * Returns true if the token expires in less than 10 seconds, or if its expiration is unknown.
      */
-    fun isTokenExpired(): Boolean {
-        logger.debug { "IS TOKEN EXPIRED" }
+    fun isTokenExpired(): Boolean = expiresWithin(EXPIRATION_MARGIN)
+
+    private fun expiresWithin(margin: Duration): Boolean {
         val expiration = tokenExpiration ?: return true
-        return Instant.now().isAfter(expiration.minus(10, ChronoUnit.SECONDS))
+        return Instant.now().isAfter(expiration.minus(margin))
     }
 
     private fun fetchToken() {
@@ -150,9 +192,9 @@ class TokenHandler(
 
     fun launchTokenCollector(
         connectorId: String,
-        msInterval: Long = 60 * 60 * 1000L,
+        msInterval: Long = DEFAULT_REFRESH_INTERVAL_MS,
     ) {
-        checkTokenAndLogError()
+        refreshTokenAndLogError(EXPIRATION_MARGIN)
         // the timer is started even if the first token request failed, so that the token is requested again later
         tokenTimerTask =
             fixedRateTimer(
@@ -161,13 +203,13 @@ class TokenHandler(
                 period = msInterval,
             ) {
                 // an exception thrown here would stop the timer for good
-                checkTokenAndLogError()
+                refreshTokenAndLogError(REFRESH_MARGIN)
             }
     }
 
-    private fun checkTokenAndLogError() {
+    private fun refreshTokenAndLogError(margin: Duration) {
         try {
-            checkToken()
+            checkToken(margin)
         } catch (e: Exception) {
             logger.error(e)
         }
