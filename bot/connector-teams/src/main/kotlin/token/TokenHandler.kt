@@ -58,9 +58,14 @@ class TokenHandler(
         const val DEFAULT_TENANT_ID = "botframework.com"
 
         /**
-         * A GUID or a domain name (lower case): labels separated by dots, that neither start nor end with a dash.
+         * A GUID, or a domain name (lower case) with at least one dot: labels that neither start nor end with a dash.
+         * A single word is not a tenant (and "common", "organizations" or "consumers" are multi-tenant endpoints).
          */
-        private val tenantIdPattern = Regex("[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*")
+        private val tenantIdPattern =
+            Regex(
+                "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" +
+                    "|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+",
+            )
 
         /**
          * A token is renewed before sending a message when it expires within this delay.
@@ -78,24 +83,16 @@ class TokenHandler(
         private const val DEFAULT_REFRESH_INTERVAL_MS: Long = 5 * 60 * 1000L
 
         /**
-         * Multi-tenant endpoints of Microsoft Entra ID: they are not tenants, and cannot issue client credentials tokens.
-         */
-        private val reservedTenantIds = setOf("common", "organizations", "consumers")
-
-        /**
          * Returns the trimmed and lowercased [tenantId] (Microsoft Entra ID writes tenant GUIDs in lower case in token issuers),
          * or [DEFAULT_TENANT_ID] if it is null or blank.
          *
-         * @throws IllegalArgumentException if the tenant id is neither a GUID nor a domain name, or is a multi-tenant endpoint
+         * @throws IllegalArgumentException if the tenant id is neither a GUID nor a domain name
          */
         fun normalizeTenantId(tenantId: String?): String {
             val normalized = tenantId?.trim()?.lowercase()
             if (normalized.isNullOrEmpty()) return DEFAULT_TENANT_ID
             require(tenantIdPattern.matches(normalized)) {
                 "Invalid Teams tenant id '$normalized': expected the Azure AD tenant GUID or domain name"
-            }
-            require(normalized !in reservedTenantIds) {
-                "Invalid Teams tenant id '$normalized': expected the bot's own tenant, not a multi-tenant endpoint"
             }
             return normalized
         }
@@ -161,6 +158,13 @@ class TokenHandler(
     private fun fetchTokenIfNeeded(margin: Duration) {
         // checked again: another thread may have fetched the token while this one was waiting for the lock
         if (token != null && !expiresWithin(margin)) return
+        // the early renewal of the timer neither reuses nor records failures: the current token is still valid,
+        // and its failure must not make a message fail without trying its own token request
+        val earlyRenewal = margin > EXPIRATION_MARGIN
+        if (earlyRenewal) {
+            fetchToken()
+            return
+        }
         lastFailure
             ?.takeIf { (failureDate, _) -> Instant.now().isBefore(failureDate.plus(failureRetryDelay)) }
             ?.let { (_, failure) ->

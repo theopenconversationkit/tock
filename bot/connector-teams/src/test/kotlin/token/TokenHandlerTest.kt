@@ -112,6 +112,8 @@ class TokenHandlerTest {
         assertFailsWith<IllegalArgumentException> { normalizeTenantId("contoso..com") }
         assertFailsWith<IllegalArgumentException> { normalizeTenantId("contoso-.com") }
         assertFailsWith<IllegalArgumentException> { normalizeTenantId("contoso.-com") }
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId("contoso") }
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId("72f988bf-86f1-41af-91ab") }
     }
 
     @Test
@@ -194,6 +196,28 @@ class TokenHandlerTest {
                 Thread.sleep(50)
             }
             assertEquals("secondToken", handler.token)
+        } finally {
+            handler.stopTokenCollector()
+        }
+    }
+
+    @Test
+    fun `a failed early renewal of the timer does not make a message fail`() {
+        server.enqueue(tokenResponse("firstToken", expiresIn = 300))
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(tokenResponse("secondToken"))
+        val handler = tokenHandler(DEFAULT_TENANT_ID, failureRetryDelay = Duration.ofMinutes(1))
+        handler.checkToken()
+
+        handler.launchTokenCollector("connectorId", msInterval = 100)
+        try {
+            // the first early renewal fails with 503, the next one gets the second token
+            val deadline = System.currentTimeMillis() + 5000
+            while (handler.token != "secondToken" && System.currentTimeMillis() < deadline) {
+                Thread.sleep(50)
+            }
+            assertEquals("secondToken", handler.token)
+            assertEquals(3, server.requestCount)
         } finally {
             handler.stopTokenCollector()
         }

@@ -42,6 +42,7 @@ import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.Url
 import java.io.IOException
+import java.io.InterruptedIOException
 
 internal class TeamsClient(
     private val tokenHandler: TokenHandler,
@@ -171,6 +172,9 @@ internal class TeamsClient(
         override fun intercept(chain: Interceptor.Chain): Response {
             try {
                 tokenHandler.checkToken()
+            } catch (e: InterruptedIOException) {
+                // an interrupted thread is not a token failure
+                throw e
             } catch (e: Exception) {
                 // OkHttp expects an IOException from an interceptor; the message tells the token request apart from the message sending
                 val prefix = "Unable to get a Microsoft access token"

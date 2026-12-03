@@ -127,11 +127,14 @@ class TeamsClientTest {
                 conversation = ConversationAccount().apply { id = "conversation" }
             }
 
-        val e = assertFailsWith<IOException> { TeamsClient(tokenHandler).sendMessage(activity, TeamsBotTextMessage("plop")) }
+        try {
+            val e = assertFailsWith<IOException> { TeamsClient(tokenHandler).sendMessage(activity, TeamsBotTextMessage("plop")) }
 
-        assertTrue(e.message.orEmpty().contains("AADSTS90002"), e.message)
-        assertEquals(1, Regex("Unable to get a Microsoft access token").findAll(e.message.orEmpty()).count(), e.message)
-        server.shutdown()
+            assertTrue(e.message.orEmpty().contains("AADSTS90002"), e.message)
+            assertEquals(1, Regex("Unable to get a Microsoft access token").findAll(e.message.orEmpty()).count(), e.message)
+        } finally {
+            server.shutdown()
+        }
     }
 
     @Test
