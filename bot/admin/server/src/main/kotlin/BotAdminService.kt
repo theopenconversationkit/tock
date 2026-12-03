@@ -47,6 +47,7 @@ import ai.tock.bot.admin.bot.rag.BotRAGConfigurationDAO
 import ai.tock.bot.admin.bot.sentencegeneration.BotSentenceGenerationConfigurationDAO
 import ai.tock.bot.admin.bot.vectorstore.BotVectorStoreConfigurationDAO
 import ai.tock.bot.admin.dataset.DatasetDAO
+import ai.tock.bot.admin.dialog.AnnotationReportQueryResult
 import ai.tock.bot.admin.dialog.ApplicationDialogFlowData
 import ai.tock.bot.admin.dialog.CountByDateResult
 import ai.tock.bot.admin.dialog.CountResult
@@ -63,6 +64,7 @@ import ai.tock.bot.admin.kotlin.compiler.KotlinFile
 import ai.tock.bot.admin.kotlin.compiler.client.KotlinCompilerClient
 import ai.tock.bot.admin.model.APP_CONFIG_PROD_TYPE
 import ai.tock.bot.admin.model.APP_CONFIG_TEST_TYPE
+import ai.tock.bot.admin.model.AnnotationsSearchQuery
 import ai.tock.bot.admin.model.BotAnswerConfiguration
 import ai.tock.bot.admin.model.BotBuiltinAnswerConfiguration
 import ai.tock.bot.admin.model.BotConfiguredAnswer
@@ -83,6 +85,7 @@ import ai.tock.bot.admin.model.UserSearchQuery
 import ai.tock.bot.admin.model.UserSearchQueryResult
 import ai.tock.bot.admin.service.BotDashboardService
 import ai.tock.bot.admin.service.BotHistoryService
+import ai.tock.bot.admin.service.VectorStoreIndexLifecycle
 import ai.tock.bot.admin.story.StoryDefinitionConfiguration
 import ai.tock.bot.admin.story.StoryDefinitionConfigurationByBotStep
 import ai.tock.bot.admin.story.StoryDefinitionConfigurationDAO
@@ -508,52 +511,31 @@ object BotAdminService {
                 )
             }
 
+    /**
+     * Flat, cross-dialog search of the bot's open annotations. The namespace and bot are passed in
+     * by the route (resolved from the session and the path), not taken from the request body.
+     * No comment-rights post-processing: events are not returned for this read-only listing.
+     */
+    fun searchAnnotations(
+        query: AnnotationsSearchQuery,
+        namespace: String,
+        botId: String,
+    ): AnnotationReportQueryResult = dialogReportDAO.searchAnnotations(query.toAnnotationReportQuery(namespace, botId))
+
     fun searchWithCommentRights(
         query: DialogsSearchQuery,
         userLogin: String,
     ): DialogReportQueryResult {
         val result = search(query)
         return result.copy(
-            dialogs =
-                result.dialogs.map { dialog ->
-                    processAnnotationsForUser(dialog, userLogin)
-                },
+            dialogs = result.dialogs.map { it.withCommentRights(userLogin) },
         )
     }
 
     fun getDialogWithCommentRights(
         id: Id<Dialog>,
         userLogin: String,
-    ): DialogReport? =
-        dialogReportDAO.getDialog(id)?.let { dialog ->
-            processAnnotationsForUser(dialog, userLogin)
-        }
-
-    private fun processAnnotationsForUser(
-        dialog: DialogReport,
-        userLogin: String,
-    ): DialogReport =
-        dialog.copy(
-            actions =
-                dialog.actions.map { action ->
-                    action.copy(
-                        annotation =
-                            action.annotation?.let { annotation ->
-                                annotation.copy(
-                                    events =
-                                        annotation.events
-                                            .map { event ->
-                                                if (event is BotAnnotationEventComment) {
-                                                    event.copy(canEdit = event.user == userLogin)
-                                                } else {
-                                                    event
-                                                }
-                                            }.toMutableList(),
-                                )
-                            },
-                    )
-                },
-        )
+    ): DialogReport? = dialogReportDAO.getDialog(id)?.withCommentRights(userLogin)
 
     fun getIntentsInDialogs(
         namespace: String,
@@ -864,18 +846,20 @@ object BotAdminService {
         // Manage the import of an unknown story, taking into account the RAG configuration
         if (ragConfiguration?.enabled == true && Intent.UNKNOWN_INTENT.name.withoutNamespace() == storyToImport.intent.name) {
             if (importMode == StoriesImportMode.RAG_OFF) {
-                ragConfigurationDAO
-                    .findByNamespaceAndBotId(namespace, botConf.botId)
-                    ?.let {
-                        BotHistoryService.configuration(
-                            namespace,
-                            botConf.botId,
-                            "rag-settings",
-                            author,
-                            previous = { it },
-                            save = { ragConfigurationDAO.save(it.copy(enabled = false)) },
-                        )
-                    }
+                VectorStoreIndexLifecycle.withLock(namespace, botConf.botId) {
+                    ragConfigurationDAO
+                        .findByNamespaceAndBotId(namespace, botConf.botId)
+                        ?.let {
+                            BotHistoryService.configuration(
+                                namespace,
+                                botConf.botId,
+                                "rag-settings",
+                                author,
+                                previous = { it },
+                                save = { ragConfigurationDAO.save(it.copy(enabled = false)) },
+                            )
+                        }
+                }
             } else if (importMode == StoriesImportMode.RAG_ON) {
                 storyToSave = storyToSave.copy(features = prepareEndingFeatures(storyToSave, false))
             }
@@ -1641,6 +1625,9 @@ object BotAdminService {
     }
 
     fun deleteApplication(app: ApplicationDefinition) {
+        // Acquire the KB worker barrier before deleting settings needed by in-flight jobs.
+        ai.tock.bot.admin.service.KnowledgeBaseService.default
+            .purge(app.namespace, app.name)
         applicationConfigurationDAO
             .getConfigurationsByNamespaceAndNlpModel(
                 app.namespace,

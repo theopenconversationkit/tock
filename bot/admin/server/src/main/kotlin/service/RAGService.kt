@@ -20,11 +20,13 @@ import ai.tock.bot.admin.BotAdminService
 import ai.tock.bot.admin.bot.rag.BotRAGConfiguration
 import ai.tock.bot.admin.bot.rag.BotRAGConfigurationDAO
 import ai.tock.bot.admin.model.genai.BotRAGConfigurationDTO
+import ai.tock.bot.admin.model.knowledgebase.KnowledgeBaseIndexState
 import ai.tock.bot.admin.story.StoryDefinitionConfiguration
 import ai.tock.bot.admin.story.StoryDefinitionConfigurationDAO
 import ai.tock.bot.admin.story.StoryDefinitionConfigurationFeature
 import ai.tock.genai.orchestratorcore.utils.SecurityUtils
 import ai.tock.nlp.core.Intent
+import ai.tock.shared.exception.error.ErrorMessage
 import ai.tock.shared.exception.rest.BadRequestException
 import ai.tock.shared.injector
 import ai.tock.shared.provide
@@ -61,19 +63,21 @@ object RAGService {
         namespace: String,
         botId: String,
     ) {
-        val ragConfig =
-            ragConfigurationDAO.findByNamespaceAndBotId(namespace, botId)
-                ?: WebVerticle.badRequest("No RAG configuration is defined yet [namespace: $namespace, botId: $botId]")
+        VectorStoreIndexLifecycle.withLock(namespace, botId) {
+            val ragConfig =
+                ragConfigurationDAO.findByNamespaceAndBotId(namespace, botId)
+                    ?: WebVerticle.badRequest("No RAG configuration is defined yet [namespace: $namespace, botId: $botId]")
 
-        logger.info { "Deleting the RAG Configuration [namespace: $namespace, botId: $botId]" }
-        ragConfigurationDAO.delete(ragConfig._id)
+            logger.info { "Deleting the RAG Configuration [namespace: $namespace, botId: $botId]" }
+            ragConfigurationDAO.delete(ragConfig._id)
 
-        logger.info { "Deleting the question condensing LLM secret ..." }
-        ragConfig.questionCondensingLlmSetting.apiKey?.let { SecurityUtils.deleteSecret(it) }
-        logger.info { "Deleting the question answering LLM secret ..." }
-        ragConfig.questionAnsweringLlmSetting.apiKey?.let { SecurityUtils.deleteSecret(it) }
-        logger.info { "Deleting the Embedding secret ..." }
-        ragConfig.emSetting.apiKey?.let { SecurityUtils.deleteSecret(it) }
+            logger.info { "Deleting the question condensing LLM secret ..." }
+            ragConfig.questionCondensingLlmSetting.apiKey?.let { SecurityUtils.deleteSecret(it) }
+            logger.info { "Deleting the question answering LLM secret ..." }
+            ragConfig.questionAnsweringLlmSetting.apiKey?.let { SecurityUtils.deleteSecret(it) }
+            logger.info { "Deleting the Embedding secret ..." }
+            ragConfig.emSetting.apiKey?.let { SecurityUtils.deleteSecret(it) }
+        }
     }
 
     /**
@@ -86,26 +90,68 @@ object RAGService {
         ragConfig: BotRAGConfigurationDTO,
         author: String? = null,
     ): BotRAGConfiguration =
-        BotHistoryService.configuration(
-            ragConfig.namespace,
-            ragConfig.botId,
-            "rag-settings",
-            author,
-            previous = { ragConfigurationDAO.findByNamespaceAndBotId(ragConfig.namespace, ragConfig.botId) },
-            save = { saveWithValidation(ragConfig) },
-        )
+        VectorStoreIndexLifecycle.withLock(ragConfig.namespace, ragConfig.botId) {
+            BotHistoryService.configuration(
+                ragConfig.namespace,
+                ragConfig.botId,
+                "rag-settings",
+                author,
+                previous = { ragConfigurationDAO.findByNamespaceAndBotId(ragConfig.namespace, ragConfig.botId) },
+                save = { saveWithValidation(ragConfig) },
+            )
+        }
 
     private fun saveWithValidation(ragConfig: BotRAGConfigurationDTO): BotRAGConfiguration {
         BotAdminService.getBotConfigurationsByNamespaceAndBotId(ragConfig.namespace, ragConfig.botId).firstOrNull()
             ?: WebVerticle.badRequest("No RAG configuration is defined yet [namespace: ${ragConfig.namespace}, botId: ${ragConfig.botId}]")
+        rejectIncompatibleEmbedding(ragConfig)
         logger.info { "Saving the RAG Configuration [namespace: ${ragConfig.namespace}, botId: ${ragConfig.botId}]" }
         return saveRagConfiguration(ragConfig)
     }
 
     /**
-     * Save the RAG configuration
-     * @param ragConfiguration [BotRAGConfigurationDTO]
+     * Guard against silently pointing the bot at (or re-embedding against) a collection whose embedding model no longer
+     * matches: when the incoming config carries a non-blank indexSessionId and that session, or the embedding provider or
+     * model, changed compared to the stored config, resolve the target collection and reject a MISMATCH. UNKNOWN (no
+     * contract metadata, missing collection, or an undefined model) never blocks. PGVector only: OpenSearch collections
+     * expose no embedding metadata, so their coherence is always UNKNOWN and this guard is a no-op for them.
      */
+    private fun rejectIncompatibleEmbedding(ragConfig: BotRAGConfigurationDTO) {
+        // Work from the DTO's emSetting directly: converting to the entity form (toBotRAGConfiguration/toEntity) would
+        // create or update a secret through the secret manager. This guard must have no such side effect.
+        val session = ragConfig.indexSessionId?.takeIf { it.isNotBlank() } ?: return
+        val stored = ragConfigurationDAO.findByNamespaceAndBotId(ragConfig.namespace, ragConfig.botId)
+        val changed =
+            stored == null ||
+                stored.indexSessionId != ragConfig.indexSessionId ||
+                stored.emSetting.provider != ragConfig.emSetting.provider ||
+                EmbeddingModelIdentity.normalized(stored.emSetting) != EmbeddingModelIdentity.normalized(ragConfig.emSetting)
+        if (!changed) return
+        val status = KnowledgeBaseService.default.indexStatusFor(ragConfig.namespace, ragConfig.botId, session, ragConfig.emSetting)
+        if (status.coherence == EmbeddingCoherence.MISMATCH) {
+            throw BadRequestException(setOf(ErrorMessage(message = "rag.embedding.incompatible_index")))
+        }
+    }
+
+    /**
+     * Point the bot's RAG configuration at a (re-)created knowledge base collection. Never touches `enabled`: switching
+     * the index and activating RAG are two distinct actions. Validates and saves only if the stored config is unchanged.
+     */
+    internal fun switchKnowledgeBaseIndex(
+        previous: BotRAGConfiguration,
+        updated: BotRAGConfiguration,
+    ) {
+        VectorStoreIndexLifecycle.withLock(updated.namespace, updated.botId) {
+            val target = KnowledgeBaseService.default.target(updated.namespace, updated.botId, updated.indexSessionId)
+            check(target != null && KnowledgeBaseService.default.probe(target).state == KnowledgeBaseIndexState.READY) {
+                "knowledge-base.job.index_missing"
+            }
+
+            check(RAGValidationService.validate(updated).isEmpty()) { "knowledge-base.job.activation_failed" }
+            check(ragConfigurationDAO.saveIfUnchanged(previous, updated)) { "knowledge-base.job.configuration_changed" }
+        }
+    }
+
     private fun saveRagConfiguration(ragConfiguration: BotRAGConfigurationDTO): BotRAGConfiguration {
         val ragConfig = ragConfiguration.toBotRAGConfiguration()
 

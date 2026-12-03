@@ -25,6 +25,14 @@ import { FileItem, FileUploader, ParsedResponseHeaders } from 'ng2-file-upload';
 import { JsonUtils } from '../../model/commons';
 import { APP_BASE_HREF } from '@angular/common';
 
+export interface RestPostOptions<O> {
+  parseFunction?: (value: any) => O;
+  baseUrl?: string;
+  returnErrorOn400422?: boolean;
+  params?: Record<string, any>;
+  silent?: boolean;
+}
+
 @Injectable()
 export class RestService {
   private static defaultNotAuthenticatedUrl: string = environment.serverUrl;
@@ -68,10 +76,12 @@ export class RestService {
     return headers;
   }
 
-  get<T>(path: string, parseFunction: (value: any) => T): Observable<T> {
+  get<T>(path: string, parseFunction: (value: any) => T, silent = false): Observable<T> {
     return this.http.get(`${this.url}${path}`, { headers: this.headers(), withCredentials: true }).pipe(
       map((res: string) => parseFunction(res || {})),
-      catchError((e) => this.handleError(this, e))
+      // A silent call (background polling) lets the caller handle errors instead of toasting them;
+      // authentication errors still go through handleError so the login redirect is preserved.
+      catchError((e) => (silent && e?.status !== 401 && e?.status !== 403 ? observableThrowError(e) : this.handleError(this, e)))
     );
   }
 
@@ -97,6 +107,11 @@ export class RestService {
     returnErrorOn400422 = false,
     params = {}
   ): Observable<O> {
+    return this.postWithOptions(path, value, { parseFunction, baseUrl, returnErrorOn400422, params });
+  }
+
+  postWithOptions<I, O>(path: string, value?: I, options: RestPostOptions<O> = {}): Observable<O> {
+    const { parseFunction, baseUrl, returnErrorOn400422 = false, params = {}, silent = false } = options;
     return this.http
       .post(`${baseUrl ? baseUrl : this.url}${path}`, JsonUtils.stringify(value), {
         headers: this.headers(),
@@ -105,7 +120,9 @@ export class RestService {
       })
       .pipe(
         map((res: string) => (parseFunction ? parseFunction(res || {}) : ((res || {}) as O))),
-        catchError((e) => this.handleError(this, e, returnErrorOn400422))
+        catchError((e) =>
+          silent && e?.status !== 401 && e?.status !== 403 ? observableThrowError(e) : this.handleError(this, e, returnErrorOn400422)
+        )
       );
   }
 

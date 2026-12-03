@@ -26,16 +26,21 @@ import ai.tock.bot.admin.model.genai.BotSentenceGenerationInfoDTO
 import ai.tock.bot.admin.model.genai.BotVectorStoreConfigurationDTO
 import ai.tock.bot.admin.model.genai.PlaygroundRequest
 import ai.tock.bot.admin.model.genai.SentenceGenerationRequest
+import ai.tock.bot.admin.model.genai.VectorStoreDeleteChunkRequestDTO
+import ai.tock.bot.admin.model.genai.VectorStoreEmbeddingModelRequestDTO
+import ai.tock.bot.admin.model.genai.VectorStoreIndexRequestDTO
 import ai.tock.bot.admin.model.genai.VectorStoreInspectionCondenseRequestDTO
 import ai.tock.bot.admin.model.genai.VectorStoreInspectionDocumentsRequestDTO
 import ai.tock.bot.admin.model.genai.VectorStoreInspectionSearchRequestDTO
 import ai.tock.bot.admin.service.BusinessRulesService
 import ai.tock.bot.admin.service.CompletionService
 import ai.tock.bot.admin.service.DocumentCompressorService
+import ai.tock.bot.admin.service.KnowledgeBaseService
 import ai.tock.bot.admin.service.ObservabilityService
 import ai.tock.bot.admin.service.RAGService
 import ai.tock.bot.admin.service.SentenceGenerationService
 import ai.tock.bot.admin.service.VectorStoreInspectionAdminService
+import ai.tock.bot.admin.service.VectorStoreManagementAdminService
 import ai.tock.bot.admin.service.VectorStoreService
 import ai.tock.shared.security.TockUserRole.admin
 import ai.tock.shared.security.TockUserRole.botUser
@@ -50,6 +55,7 @@ class GenAIVerticle : AbstractNamespaceRetriever() {
     companion object {
         // Configuration
         private const val PATH_CONFIG_RAG = "/gen-ai/bots/:botId/configuration/rag"
+        private const val PATH_CONFIG_RAG_INDEX_STATUS = "$PATH_CONFIG_RAG/index-status"
         private const val PATH_CONFIG_SENTENCE_GENERATION = "/gen-ai/bots/:botId/configuration/sentence-generation"
         private const val PATH_CONFIG_SENTENCE_GENERATION_INFO = "$PATH_CONFIG_SENTENCE_GENERATION/info"
         private const val PATH_CONFIG_VECTOR_STORE = "/gen-ai/bots/:botId/configuration/vector-store"
@@ -60,6 +66,7 @@ class GenAIVerticle : AbstractNamespaceRetriever() {
         // Vector store inspection
         private const val PATH_VECTOR_STORE_INSPECTION = "/gen-ai/bots/:botId/vector-store"
         private const val PATH_VECTOR_STORE_CAPABILITIES = "$PATH_VECTOR_STORE_INSPECTION/capabilities"
+        private const val PATH_VECTOR_STORE_RETRIEVAL_SETTINGS = "$PATH_VECTOR_STORE_INSPECTION/retrieval-settings"
         private const val PATH_VECTOR_STORE_INDEXES = "$PATH_VECTOR_STORE_INSPECTION/indexes"
         private const val PATH_VECTOR_STORE_DOCUMENTS = "$PATH_VECTOR_STORE_INSPECTION/documents"
         private const val PATH_VECTOR_STORE_CONDENSE = "$PATH_VECTOR_STORE_INSPECTION/condense"
@@ -102,6 +109,20 @@ class GenAIVerticle : AbstractNamespaceRetriever() {
                 checkNamespaceAndExecute(context, ::currentContextApp) { app ->
                     logger.info { "Deleting 'RAG' configuration..." }
                     RAGService.deleteConfig(app.namespace, app.name)
+                }
+            }
+
+            // Embedding coherence of a candidate RAG config against the collection its indexSessionId resolves to.
+            blockingJsonPost(
+                PATH_CONFIG_RAG_INDEX_STATUS,
+                admin,
+            ) { context: RoutingContext, request: BotRAGConfigurationDTO ->
+                return@blockingJsonPost checkNamespaceAndExecute(context, ::currentContextApp) { app ->
+                    logger.info { "Checking 'RAG' index embedding coherence..." }
+                    // Use the DTO's emSetting directly; resolving the entity would create/update a secret, which a
+                    // read-only status check must never do.
+                    val candidate = request.copy(namespace = app.namespace, botId = app.name)
+                    KnowledgeBaseService.default.indexStatusFor(app.namespace, app.name, candidate.indexSessionId, candidate.emSetting)
                 }
             }
 
@@ -282,6 +303,27 @@ class GenAIVerticle : AbstractNamespaceRetriever() {
                 }
             }
 
+            blockingJsonPost("$PATH_VECTOR_STORE_INSPECTION/index-metadata", admin) { context: RoutingContext, request: VectorStoreIndexRequestDTO ->
+                checkNamespaceAndExecute(context, ::currentContextApp) { app ->
+                    VectorStoreManagementAdminService.default.metadata(app.namespace, app.name, request.indexName)
+                }
+            }
+            blockingJsonPost("$PATH_VECTOR_STORE_INSPECTION/embedding-model", admin) { context: RoutingContext, request: VectorStoreEmbeddingModelRequestDTO ->
+                checkNamespaceAndExecute(context, ::currentContextApp) { app ->
+                    VectorStoreManagementAdminService.default.setEmbeddingModel(app.namespace, app.name, request)
+                }
+            }
+            blockingJsonPost("$PATH_VECTOR_STORE_INSPECTION/delete-chunk", admin) { context: RoutingContext, request: VectorStoreDeleteChunkRequestDTO ->
+                checkNamespaceAndExecute(context, ::currentContextApp) { app ->
+                    VectorStoreManagementAdminService.default.deleteChunk(app.namespace, app.name, request, context.userLogin ?: "unknown")
+                }
+            }
+            blockingJsonPost("$PATH_VECTOR_STORE_INSPECTION/delete-index", admin) { context: RoutingContext, request: VectorStoreIndexRequestDTO ->
+                checkNamespaceAndExecute(context, ::currentContextApp) { app ->
+                    VectorStoreManagementAdminService.default.deleteIndex(app.namespace, app.name, request.indexName)
+                }
+            }
+
             // ---------------------------------- Vector Store Inspection ----------------------------------
             blockingJsonGet(
                 PATH_VECTOR_STORE_CAPABILITIES,
@@ -289,6 +331,15 @@ class GenAIVerticle : AbstractNamespaceRetriever() {
             ) { context: RoutingContext ->
                 checkNamespaceAndExecute(context, ::currentContextApp) { app ->
                     VectorStoreInspectionAdminService.getCapabilities(app.namespace, app.name)
+                }
+            }
+
+            blockingJsonGet(
+                PATH_VECTOR_STORE_RETRIEVAL_SETTINGS,
+                admin,
+            ) { context: RoutingContext ->
+                checkNamespaceAndExecute(context, ::currentContextApp) { app ->
+                    VectorStoreInspectionAdminService.getRetrievalSettings(app.namespace, app.name)
                 }
             }
 

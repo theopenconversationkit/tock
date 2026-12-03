@@ -31,6 +31,7 @@ import ai.tock.bot.admin.evaluation.EvaluationDAO
 import ai.tock.bot.admin.evaluation.EvaluationSampleDAO
 import ai.tock.bot.admin.indicators.IndicatorDAO
 import ai.tock.bot.admin.indicators.metric.MetricDAO
+import ai.tock.bot.admin.knowledgebase.KnowledgeBaseDAO
 import ai.tock.bot.admin.story.StoryDefinitionConfigurationDAO
 import ai.tock.bot.admin.test.TestPlanDAO
 import ai.tock.bot.admin.user.UserReportDAO
@@ -51,13 +52,11 @@ import com.github.salomonbrys.kodein.bind
 import com.github.salomonbrys.kodein.instance
 import com.github.salomonbrys.kodein.provider
 import com.github.salomonbrys.kodein.singleton
-import com.mongodb.client.MongoDatabase
+import com.mongodb.kotlin.client.MongoDatabase
 import indicator.IndicatorMongoDAO
 import indicator.metric.MetricMongoDAO
-import org.litote.kmongo.coroutine.CoroutineDatabase
-import org.litote.kmongo.coroutine.coroutine
-import org.litote.kmongo.reactivestreams.getCollection
-import com.mongodb.reactivestreams.client.MongoDatabase as AsyncMongoDatabase
+import org.litote.kmongo.coroutine.getCollection
+import com.mongodb.kotlin.client.coroutine.MongoDatabase as AsyncMongoDatabase
 
 const val MONGO_DATABASE: String = TOCK_BOT_DATABASE
 
@@ -70,7 +69,6 @@ val botMongoModule =
                     MONGO_DATABASE,
                 )
             }
-        bind<CoroutineDatabase>(MONGO_DATABASE) with provider { instance<AsyncMongoDatabase>(MONGO_DATABASE).coroutine }
         bind<BotApplicationConfigurationDAO>() with provider { BotApplicationConfigurationMongoDAO }
         bind<BotBusinessRulesConfigurationDAO>() with provider { BotBusinessRulesConfigurationMongoDAO }
         bind<BotDashboardDAO>() with singleton { BotDashboardMongoDAO(instance(MONGO_DATABASE)) }
@@ -79,6 +77,7 @@ val botMongoModule =
         bind<BotDocumentCompressorConfigurationDAO>() with provider { BotDocumentCompressorConfigurationMongoDAO }
         bind<BotVectorStoreConfigurationDAO>() with provider { BotVectorStoreConfigurationMongoDAO }
         bind<BotSentenceGenerationConfigurationDAO>() with provider { BotSentenceGenerationConfigurationMongoDAO }
+        bind<KnowledgeBaseDAO>() with provider { KnowledgeBaseMongoDAO }
         bind<DatasetDAO>() with provider { DatasetMongoDAO }
         bind<DatasetRunDAO>() with provider { DatasetMongoDAO }
         bind<StoryDefinitionConfigurationDAO>() with provider { StoryDefinitionConfigurationMongoDAO }

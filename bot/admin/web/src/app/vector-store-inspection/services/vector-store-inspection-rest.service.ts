@@ -1,15 +1,19 @@
+import { KnowledgeBaseJob } from '../../knowledge-base/models';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import { RestService } from '../../core-nlp/rest/rest.service';
 import { StateService } from '../../core-nlp/state.service';
-import { CompressorSettings } from '../../configuration/compressor-settings/models/compressor-settings';
 import {
+  IndexMetadata,
+  DeleteChunkRequest,
+  VectorStoreMutation,
   CondenseRequest,
   CondenseResponse,
   DocumentsRequest,
   DocumentsResponse,
   IndexListResponse,
+  RetrievalSettings,
   SearchRequest,
   SearchResponse,
   VectorStoreCapabilities
@@ -73,13 +77,37 @@ export class VectorStoreInspectionRestService extends VectorStoreInspectionServi
     return this.rest.post<SearchRequest, SearchResponse>(this.baseUrl('/search'), request, (response: SearchResponse) => response);
   }
 
-  getCompressorSettings(): Observable<CompressorSettings | null> {
-    // Existing route, reused as-is. Returns null when no compressor is
-    // configured for the bot; the admin route answers an empty body, which the
-    // parser maps to null rather than an empty object.
-    return this.rest.get<CompressorSettings | null>(
-      `/gen-ai/bots/${this.botId}/configuration/document-compressor`,
-      (settings: CompressorSettings) => (settings && Object.keys(settings).length ? settings : null)
+  getRetrievalSettings(): Observable<RetrievalSettings | null> {
+    // The bot's effective retrieval settings (search type, max documents
+    // retrieved, compressor state). Resolved server side; the compressor
+    // endpoint is never part of the payload. Null when no RAG config exists.
+    return this.rest.get<RetrievalSettings | null>(this.baseUrl('/retrieval-settings'), (settings: RetrievalSettings) =>
+      settings && Object.keys(settings).length ? settings : null
     );
+  }
+
+  getIndexMetadata(indexName: string): Observable<IndexMetadata> {
+    return this.management('/index-metadata', { indexName });
+  }
+
+  setEmbeddingModel(indexName: string, embeddingModel: string, expectedEmbeddingModel: string | null = null): Observable<IndexMetadata> {
+    return this.management('/embedding-model', { indexName, embeddingModel, expectedEmbeddingModel });
+  }
+
+  deleteChunk(request: DeleteChunkRequest): Observable<VectorStoreMutation> {
+    return this.management('/delete-chunk', request);
+  }
+
+  deleteIndex(indexName: string): Observable<VectorStoreMutation> {
+    return this.management('/delete-index', { indexName });
+  }
+
+  getMutationJob(jobId: string): Observable<KnowledgeBaseJob> {
+    return this.rest.get(`/bots/${this.botId}/knowledge-base/jobs/${encodeURIComponent(jobId)}`, (job) => job, true);
+  }
+
+  private management<T>(path: string, request: unknown): Observable<T> {
+    // Show translated, actionable errors beside the operation instead of the generic global toast.
+    return this.rest.postWithOptions(this.baseUrl(path), request, { parseFunction: (response: T) => response, silent: true });
   }
 }

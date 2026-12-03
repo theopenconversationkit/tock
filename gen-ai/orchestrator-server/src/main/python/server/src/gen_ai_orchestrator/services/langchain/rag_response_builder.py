@@ -41,6 +41,12 @@ from gen_ai_orchestrator.routers.responses.responses import RAGResponse
 from gen_ai_orchestrator.services.langchain.callbacks.rag_callback_handler import (
     RAGCallbackHandler,
 )
+from gen_ai_orchestrator.services.langchain.factories.vector_stores.pgvector_factory import (
+    VECTOR_SCORE_METADATA_KEY,
+)
+from gen_ai_orchestrator.services.langchain.factories.vector_stores.postgresql_text_retriever import (
+    FTS_SCORE_METADATA_KEY,
+)
 from gen_ai_orchestrator.services.langchain.rag_chain_builder import (
     get_chunk_identifier,
 )
@@ -73,6 +79,21 @@ def extract_rank(value: str | None) -> int:
         return 999999
 
     return int(value.split('/')[0])
+
+
+# Retrieval channel scores kept on the documents for the vector store inspection.
+# They are not part of what the bot receives: footnotes stay as they were.
+_INSPECTION_ONLY_METADATA_KEYS = frozenset(
+    {VECTOR_SCORE_METADATA_KEY, FTS_SCORE_METADATA_KEY}
+)
+
+
+def _footnote_metadata(doc: Document) -> dict:
+    return {
+        key: value
+        for key, value in doc.metadata.items()
+        if key not in _INSPECTION_ONLY_METADATA_KEYS
+    }
 
 
 def footnote_sort_key(doc: Document) -> tuple[int, int]:
@@ -117,7 +138,7 @@ def build_footnotes(
             title=doc.metadata['title'],
             url=doc.metadata['source'] or None,
             content=get_source_content(doc),
-            metadata=doc.metadata.copy(),
+            metadata=_footnote_metadata(doc),
         )
         for doc in sorted_docs
     ]
@@ -166,8 +187,13 @@ def build_rag_debug_data(
     request: RAGRequest,
     records_callback_handler: RAGCallbackHandler,
     rag_duration: float,
+    chain_output: dict | None = None,
 ) -> RAGDebugData:
     history = request.dialog.history if request.dialog else []
+    compressor_fallback = None
+
+    if chain_output and chain_output.get('compressor_fallback_info'):
+        compressor_fallback = chain_output['compressor_fallback_info']
 
     return RAGDebugData(
         user_question=request.question_answering_prompt.inputs['question'],
@@ -186,6 +212,8 @@ def build_rag_debug_data(
             records_callback_handler.records.get('rag_chain_output')
         ),
         duration=rag_duration,
+        step_durations=records_callback_handler.records.get('step_durations') or None,
+        compressor_fallback_info=compressor_fallback,
     )
 
 
@@ -211,7 +239,7 @@ def build_rag_response(
             observability_handler,
             ObservabilityTrace.RAG.value,
         ),
-        debug=build_rag_debug_data(request, records_callback_handler, rag_duration)
+        debug=build_rag_debug_data(request, records_callback_handler, rag_duration, chain_output)
         if debug
         else None,
     )

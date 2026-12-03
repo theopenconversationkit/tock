@@ -64,7 +64,8 @@ class LangfuseCallbackHandlerFactory(LangChainCallbackHandlerFactory):
             self._langfuse_client = Langfuse(
                 public_key=self.setting.public_key,
                 secret_key=fetch_secret_key_value(self.setting.secret_key),
-                base_url=str(self.setting.url),
+                # AnyUrl adds a trailing slash, which leads to '//api/public/otel/v1/traces'
+                base_url=str(self.setting.url).rstrip('/'),
                 timeout=application_settings.observability_provider_timeout,
             )
         return self._langfuse_client
@@ -73,12 +74,15 @@ class LangfuseCallbackHandlerFactory(LangChainCallbackHandlerFactory):
         """
         Create Langfuse CallbackHandler
         """
-        self._get_langfuse_client()
+        client = self._get_langfuse_client()
 
-        # Langfuse SDK maintains an internal map / pool of clients based on there public key, that why the client isn't passed to the callbackhandler constructor.
-        return LangfuseCallbackHandler(
+        handler = LangfuseCallbackHandler(
             public_key=self.setting.public_key,
         )
+
+        handler._langfuse_client = client
+
+        return handler
 
     def check_observability_setting(self) -> bool:
         """Check if the provided credentials (public and secret key) are valid,

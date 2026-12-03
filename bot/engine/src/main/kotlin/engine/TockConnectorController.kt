@@ -35,22 +35,26 @@ import ai.tock.bot.engine.user.UserLock
 import ai.tock.bot.engine.user.UserPreferences
 import ai.tock.bot.engine.user.UserTimeline
 import ai.tock.bot.engine.user.UserTimelineDAO
+import ai.tock.shared.Executor
 import ai.tock.shared.booleanProperty
 import ai.tock.shared.coroutines.ExperimentalTockCoroutines
 import ai.tock.shared.error
 import ai.tock.shared.injector
 import ai.tock.shared.intProperty
+import ai.tock.shared.longProperty
 import ai.tock.shared.provide
 import ai.tock.stt.STT
 import com.github.salomonbrys.kodein.instance
 import io.vertx.ext.web.Router
 import io.vertx.kotlin.coroutines.CoroutineRouterSupport
-import io.vertx.kotlin.coroutines.awaitBlocking
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import mu.KotlinLogging
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
 
 @Deprecated("Use coroutine stories to perform asynchronous operations")
 private val synchronousMode = booleanProperty("tock_timeline_persistence_synchronous_mode", true)
@@ -75,6 +79,34 @@ internal class TockConnectorController(
         private val parseAudioFileEnabled = booleanProperty("tock_bot_audio_nlp_enabled", true)
         private val audioNlpFileLimit = intProperty("tock_bot_audio_nlp_max_size", 1024 * 1024)
 
+        // The audio file is downloaded while the user lock is held: without timeouts, an unresponsive server
+        // would block the turn (and its worker thread) forever.
+        private val audioDownloadTimeoutInMs = intProperty("tock_bot_audio_download_timeout_in_ms", 10_000)
+
+        /**
+         * Downloads the audio file at [url], with connection and read timeouts.
+         * Returns null if the file is not smaller than [maxSize], without reading it fully.
+         */
+        internal fun downloadAudioFile(
+            url: String,
+            maxSize: Int = audioNlpFileLimit,
+            timeoutInMs: Int = audioDownloadTimeoutInMs,
+        ): ByteArray? {
+            val connection =
+                URI(url).toURL().openConnection().apply {
+                    connectTimeout = timeoutInMs
+                    readTimeout = timeoutInMs
+                }
+            return connection.getInputStream().use { input ->
+                input.readNBytes(maxSize).takeIf { it.size < maxSize }
+            }
+        }
+
+        // The user lock lease is renewed while a turn is being processed (a turn can take longer than the lease,
+        // e.g. with LLM calls), but only up to this duration, so that a stuck turn cannot lock the user forever (see #2119).
+        private val userTurnLockMaxLeaseRenewal =
+            longProperty("tock_bot_user_turn_lock_max_lease_renewal_in_ms", 120_000).milliseconds
+
         internal fun register(
             connector: Connector,
             bot: Bot,
@@ -93,6 +125,7 @@ internal class TockConnectorController(
         }
     }
 
+    private val executor: Executor by injector.instance()
     private val userLock: UserLock by injector.instance()
     private val userTimelineDAO: UserTimelineDAO by injector.instance()
 
@@ -103,7 +136,7 @@ internal class TockConnectorController(
     /**
      * Handles an event sent by the connector.
      *
-     * The actual processing is done asynchronously on the vertx event loop,
+     * The actual processing is done asynchronously (see [handleUserEvent]),
      * with this method returning immediately.
      *
      * @param event the event to handle
@@ -119,8 +152,25 @@ internal class TockConnectorController(
         }
     }
 
+    /**
+     * Handles an event received by the connector.
+     *
+     * This method may be called from a vert.x event loop (connector routes, [handle]),
+     * but the processing calls blocking code (NLP client, profile loading, synchronous stories and listeners).
+     * So the whole processing is dispatched on the [Executor] worker pool.
+     * Suspending (coroutine) stories do not hold a worker thread while they are suspended.
+     */
     @OptIn(ExperimentalTockCoroutines::class)
     override suspend fun handleUserEvent(
+        event: Event,
+        data: ConnectorData,
+    ): Unit =
+        withContext(executor.asCoroutineDispatcher()) {
+            processUserEvent(event, data)
+        }
+
+    @OptIn(ExperimentalTockCoroutines::class)
+    private suspend fun processUserEvent(
         event: Event,
         data: ConnectorData,
     ) {
@@ -151,8 +201,8 @@ internal class TockConnectorController(
         userTimeline: UserTimeline,
     ): Action {
         if (parseAudioFileEnabled && action is SendAttachment && action.type == audio) {
-            val bytes = URI(action.url).toURL().readBytes()
-            if (bytes.size < audioNlpFileLimit) {
+            val bytes = downloadAudioFile(action.url)
+            if (bytes != null) {
                 val stt: STT = injector.provide()
                 val text = stt.parse(bytes, userTimeline.userPreferences.locale)
                 if (text != null) {
@@ -184,6 +234,7 @@ internal class TockConnectorController(
                 userId = id,
                 postLockRelease = { callback.userLockReleased(action) },
                 abortOnLockLoss = false,
+                maxLeaseRenewal = userTurnLockMaxLeaseRenewal,
             ) {
                 try {
                     callback.userLocked(action)
@@ -200,10 +251,7 @@ internal class TockConnectorController(
                     // Notify callback that timeline has been loaded
                     callback.initialUserTimelineLoaded(userTimeline)
 
-                    val transformedAction =
-                        awaitBlocking {
-                            tryToParseVoiceAudio(action, userTimeline)
-                        }
+                    val transformedAction = tryToParseVoiceAudio(action, userTimeline)
 
                     bot.handleAction(transformedAction, userTimeline, this, data)
 

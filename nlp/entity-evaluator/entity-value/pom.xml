@@ -21,7 +21,7 @@
     <parent>
         <groupId>ai.tock</groupId>
         <artifactId>tock-nlp-entity-evaluator</artifactId>
-        <version>26.9.1-SNAPSHOT</version>
+        <version>26.9.3-SNAPSHOT</version>
     </parent>
 
     <artifactId>tock-nlp-entity-value</artifactId>
@@ -40,6 +40,11 @@
         <dependency>
             <groupId>com.fasterxml.jackson.module</groupId>
             <artifactId>jackson-module-kotlin</artifactId>
+        </dependency>
+        <!-- the Mongo mapping (kmongo-dsl) uses Jackson 3 -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
         </dependency>
     </dependencies>
 

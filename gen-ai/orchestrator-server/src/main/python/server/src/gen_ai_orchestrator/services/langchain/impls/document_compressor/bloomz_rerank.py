@@ -25,6 +25,9 @@ from gen_ai_orchestrator.errors.exceptions.document_compressor.document_compress
     GenAIDocumentCompressorUnknownLabelException,
 )
 from gen_ai_orchestrator.models.errors.errors_models import ErrorInfo
+from gen_ai_orchestrator.services.langchain.impls.document_compressor.rerank_selection import (
+    select_reranked_documents,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +49,8 @@ class BloomzRerank(BaseDocumentCompressor):
     timeout: int = 5
     is_fault_tolerant: bool = True
     """If True, the treatment is fault-tolerant."""
+    last_fallback_info: dict | None = None
+    """Information about the last fallback, if any."""
 
     def compress_documents(
         self,
@@ -64,6 +69,10 @@ class BloomzRerank(BaseDocumentCompressor):
         Returns:
             A sequence of compressed documents.
         """
+        # Reset the fallback marker so a previous call's fallback is never read
+        # as this call's (the compressor instance is reused).
+        self.last_fallback_info = None
+
         if len(documents) == 0:  # to avoid empty api call
             return []
 
@@ -95,8 +104,20 @@ class BloomzRerank(BaseDocumentCompressor):
                         )
                     )
 
-                logger.warning('[Compressor] Fallback to original documents')
-                return documents
+                returned_count = min(len(documents), self.max_documents)
+                logger.warning(
+                    '[Compressor] Fallback to original documents - returning first %d/%d documents',
+                    returned_count,
+                    len(documents),
+                )
+                self.last_fallback_info = {
+                    'reason': 'bad_response',
+                    'status_code': response.status_code,
+                    'returned_documents': returned_count,
+                    'total_documents': len(documents),
+                    'error': response.text[:200],
+                }
+                return list(documents)[: self.max_documents]
 
             results = response.json().get('response', [])
 
@@ -112,8 +133,20 @@ class BloomzRerank(BaseDocumentCompressor):
                     )
                 )
 
-            logger.warning('[Compressor] Fallback to original documents')
-            return documents
+            returned_count = min(len(documents), self.max_documents)
+            logger.warning(
+                '[Compressor] Fallback to original documents - returning first %d/%d documents',
+                returned_count,
+                len(documents),
+            )
+            self.last_fallback_info = {
+                'reason': 'exception',
+                'error_type': exc.__class__.__name__,
+                'error_message': str(exc)[:200],
+                'returned_documents': returned_count,
+                'total_documents': len(documents),
+            }
+            return list(documents)[: self.max_documents]
 
         scored_docs = []
 
@@ -124,7 +157,7 @@ class BloomzRerank(BaseDocumentCompressor):
                 )
 
                 score = doc_entailment.get('score', 0.0)
-                documents[i].metadata['retriever_score'] = score
+                documents[i].metadata['reranker_score'] = score
                 scored_docs.append(documents[i])
 
             except StopIteration:
@@ -144,30 +177,9 @@ class BloomzRerank(BaseDocumentCompressor):
                 logger.error(f"[Compressor] Error processing result: {exc}")
                 continue
 
-        scored_docs = sorted(
+        return select_reranked_documents(
             scored_docs,
-            key=lambda d: d.metadata.get('retriever_score', 0),
-            reverse=True,
+            min_score=self.min_score,
+            max_documents=self.max_documents,
+            fill_to_max_documents=self.fill_to_max_documents,
         )
-
-        above_threshold = [
-            d
-            for d in scored_docs
-            if d.metadata.get('retriever_score', 0) >= self.min_score
-        ]
-
-        below_threshold = [
-            d
-            for d in scored_docs
-            if d.metadata.get('retriever_score', 0) < self.min_score
-        ]
-
-        # base result
-        result = above_threshold[: self.max_documents]
-
-        # fill-to-K
-        if self.fill_to_max_documents and len(result) < self.max_documents:
-            remaining_slots = self.max_documents - len(result)
-            result.extend(below_threshold[:remaining_slots])
-
-        return result

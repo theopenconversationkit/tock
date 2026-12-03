@@ -94,6 +94,7 @@ Voici les propriétés, avec des exemples de valeurs :
 | `tock_oauth2_proxy_host` |  | Hôte du proxy (ne pas indiquer si pas de proxy) |
 | `tock_oauth2_proxy_port` |  | Port optionnel du proxy |
 | `tock_oauth2_user_role_attribute` | `custom:roles` | Attribut lu dans le token pour le mapping du rôle |
+| `tock_oauth2_scopes` | `openid,profile,email` | Scopes demandés à la connexion (séparés par des virgules) |
 | `tock_custom_roles_mapping` |  | Lien entre les profils OAuth et les rôles Tock |
 | `tock_custom_namespace_mapping`        |                         | Lien entre les profils OAuth et les namespaces Tock| `id1=sncf|id2=sncf`         |
 | `tock_bot_admin_rest_default_base_url` | `http://localhost:8080` | Redirection vers l'URL de Tock Studio si besoin |
@@ -123,6 +124,7 @@ Voici les propriétés et leurs valeurs proposées :
 | `tock_keycloak_proxy_port`          |                                     | port optionnel du proxy                         |
 | `tock_custom_namespace_mapping`     | `tock_namespace`                    | Attribut lu dans le token pour le namespace     |
 | `tock_keycloak_user_role_attribute` | `tock_roles`                        | Attribut lu dans le token pour les roles        |
+| `tock_keycloak_scopes` | `openid,profile,email` | Scopes demandés à la connexion (séparés par des virgules) |
 
 Il est nécessaire d'indiquer en callback url `https://[host admin]/rest/callback`.
 
@@ -133,6 +135,8 @@ Il est également nécessaire de passer l'adresse du Realm keycloak via tock_key
 Il n'est en revanche alors pas nécessaire de définir tock_keycloak_access_token_path, tock_keycloak_authorize_path et tock_keycloak_userinfo_path puisque les valeurs par défaut conviennent pour Keycloak si l'on spécifie bien l'adresse du realm.
 
 Si tock_custom_namespace_mapping n'est pas défini ou si l'attribut n'est pas trouvé, le namespace "app" par défaut est utilisé.
+
+L'attribut désigné par tock_keycloak_user_role_attribute doit contenir les noms des rôles Tock de l'utilisateur (`nlpUser`, `botUser`, `admin`, `technicalAdmin`), sous forme de claim multivalué ou de chaîne séparée par des virgules. Les autres valeurs sont ignorées, et un utilisateur sans aucun rôle Tock est refusé (401).
 
 ## Implémentation OAuth/GitHub
 
