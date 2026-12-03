@@ -35,6 +35,7 @@ import ai.tock.nlp.front.storage.mongo.ApplicationDefinitionMongoDAO.getApplicat
 import ai.tock.nlp.front.storage.mongo.ClassifiedSentenceCol_.Companion.ApplicationId
 import ai.tock.nlp.front.storage.mongo.ClassifiedSentenceCol_.Companion.Classifier
 import ai.tock.nlp.front.storage.mongo.ClassifiedSentenceCol_.Companion.Configuration
+import ai.tock.nlp.front.storage.mongo.ClassifiedSentenceCol_.Companion.CreationDate
 import ai.tock.nlp.front.storage.mongo.ClassifiedSentenceCol_.Companion.ForReview
 import ai.tock.nlp.front.storage.mongo.ClassifiedSentenceCol_.Companion.FullText
 import ai.tock.nlp.front.storage.mongo.ClassifiedSentenceCol_.Companion.Language
@@ -355,6 +356,7 @@ internal object ClassifiedSentenceMongoDAO : ClassifiedSentenceDAO {
                                                     "currentIntent" -> Classification_.intentId
                                                     "intentProbability" -> LastIntentProbability
                                                     "entitiesProbability" -> LastEntityProbability
+                                                    "creationDate" -> CreationDate
                                                     "lastUpdate" -> UpdateDate
                                                     "lastUsage" -> LastUsage
                                                     "usageCount" -> UsageCount

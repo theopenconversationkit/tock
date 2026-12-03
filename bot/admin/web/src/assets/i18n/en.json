@@ -267,6 +267,7 @@
       },
       "sort-by-creation-date": "Sort by creation date",
       "select-all": "Select all",
+      "deselect-all": "Deselect all",
       "action-titles": {
         "delete": "Delete",
         "unknown": "Unknown",

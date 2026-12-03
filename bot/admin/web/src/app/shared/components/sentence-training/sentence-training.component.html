@@ -31,7 +31,12 @@
               [checked]="selection?.selected?.length === sentences?.length"
               [indeterminate]="selection?.selected?.length && selection.selected.length < sentences?.length"
               (checkedChange)="handleToggleSelectAll($event)"
-              ><span class="grid-columns-header-label">{{ 'shared.sentence-training.select-all' | transloco }}</span>
+              ><span class="grid-columns-header-label">{{
+                (selection?.selected?.length === sentences?.length
+                  ? 'shared.sentence-training.deselect-all'
+                  : 'shared.sentence-training.select-all'
+                ) | transloco
+              }}</span>
             </nb-checkbox>
             @if (selection.selected.length) {
             <div

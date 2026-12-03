@@ -20,6 +20,7 @@ import { SentenceTrainingEntryComponent } from './sentence-training-entry.compon
 import { TestSharedModule } from '../../../test-shared.module';
 import { StateService } from '../../../../core-nlp/state.service';
 import { StateServiceMock } from '../../../test-shared/state-service.mock';
+import { LocalizedDatePipe } from '../../../pipes/localized-date.pipe';
 
 describe('SentenceTrainingEntryComponent', () => {
   let component: SentenceTrainingEntryComponent;
@@ -27,7 +28,7 @@ describe('SentenceTrainingEntryComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [SentenceTrainingEntryComponent],
+      declarations: [SentenceTrainingEntryComponent, LocalizedDatePipe],
       imports: [TestSharedModule],
       providers: [{ provide: StateService, useClass: StateServiceMock }]
     }).compileComponents();

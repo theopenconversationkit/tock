@@ -267,6 +267,7 @@
       },
       "sort-by-creation-date": "Trier par date de création",
       "select-all": "Tout sélectionner",
+      "deselect-all": "Tout désélectionner",
       "action-titles": {
         "delete": "Supprimer",
         "unknown": "Inconnu",
@@ -367,7 +368,7 @@
         "inbox": "À entraîner",
         "model": "Incluse dans le modèle",
         "validated": "Validée",
-        "unknown": "Inconnu"
+        "unknown": "Inconnue"
       },
       "sentence-configuration": "Configuration de la phrase",
       "qualifier": "Qualificateur",

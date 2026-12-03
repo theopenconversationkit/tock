@@ -132,6 +132,29 @@ class ClassifiedSentenceMongoDAOTest : AbstractTest() {
     }
 
     @Test
+    fun `search sorts by creation date, not by update date`() {
+        // save sets the update date to now: saving in reverse creation order gives the reverse update order
+        classifiedSentenceDAO.save(sentence.copy(text = "created last", creationDate = now.minus(1, ChronoUnit.DAYS)))
+        Thread.sleep(10)
+        classifiedSentenceDAO.save(sentence.copy(text = "created first", creationDate = now.minus(2, ChronoUnit.DAYS)))
+
+        fun searchSortedByCreationDate(ascending: Boolean): List<String> =
+            classifiedSentenceDAO
+                .search(
+                    SentencesQuery(
+                        applicationId = applicationId,
+                        language = sentence.language,
+                        size = 10,
+                        sort = listOf("creationDate" to ascending),
+                    ),
+                ).sentences
+                .map { it.text }
+
+        assertEquals(listOf("created first", "created last"), searchSortedByCreationDate(true))
+        assertEquals(listOf("created last", "created first"), searchSortedByCreationDate(false))
+    }
+
+    @Test
     fun `switchSentencesEntity switch entity and create sub entity type if needed`() {
         entityTypeDAO.save(entityTypeABC)
         entityTypeDAO.save(entityTypeB)
