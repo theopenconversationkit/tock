@@ -76,6 +76,8 @@ class TokenHandlerTest {
     fun `tenant id that is neither a GUID nor a domain is rejected`() {
         assertFailsWith<IllegalArgumentException> { normalizeTenantId("contoso/../common") }
         assertFailsWith<IllegalArgumentException> { normalizeTenantId("my tenant") }
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId("..") }
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId(".contoso.com") }
     }
 
     @Test

@@ -46,7 +46,7 @@ class TokenHandler(
          */
         const val DEFAULT_TENANT_ID = "botframework.com"
 
-        private val tenantIdPattern = Regex("[A-Za-z0-9.-]+")
+        private val tenantIdPattern = Regex("[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
 
         /**
          * Returns the trimmed [tenantId], or [DEFAULT_TENANT_ID] if it is null or blank.
