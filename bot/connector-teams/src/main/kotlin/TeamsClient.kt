@@ -95,7 +95,8 @@ internal class TeamsClient(
                 ).execute()
         if (!messageResponse.isSuccessful) {
             logger.warn {
-                "Microsoft Login Api Error : ${messageResponse.code()} // ${messageResponse.errorBody()}"
+                "Unable to send the message to the Bot Connector service (HTTP ${messageResponse.code()}): " +
+                    messageResponse.errorBody()?.string()
             }
         }
     }
