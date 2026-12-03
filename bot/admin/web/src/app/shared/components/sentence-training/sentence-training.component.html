@@ -98,14 +98,14 @@
               type="button"
               class="sort-button d-flex align-items-center"
               (click)="toggleSort()"
-              [nbTooltip]="'shared.sentence-training.sort-by-creation-date' | transloco"
+              [nbTooltip]="'shared.sentence-training.sort-by-update-date' | transloco"
               data-testid="sort"
             >
               <nb-icon
                 [icon]="isSorted ? 'sort-down-alt' : 'sort-up-alt'"
                 class="mr-1"
               ></nb-icon>
-              {{ 'shared.sentence-training.sort-by-creation-date' | transloco }}
+              {{ 'shared.sentence-training.sort-by-update-date' | transloco }}
             </button>
 
             <tock-pagination

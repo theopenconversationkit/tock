@@ -265,7 +265,7 @@
         "unknown-tooltip": "Set all selected sentences as unknown",
         "ragexcluded-tooltip": "Set all selected sentences as ragexcluded"
       },
-      "sort-by-creation-date": "Sort by creation date",
+      "sort-by-update-date": "Sort by modification date",
       "select-all": "Select all",
       "deselect-all": "Deselect all",
       "action-titles": {

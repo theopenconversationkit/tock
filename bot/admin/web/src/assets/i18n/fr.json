@@ -265,7 +265,7 @@
         "unknown-tooltip": "Définir toutes les phrases sélectionnées comme inconnues",
         "ragexcluded-tooltip": "Définir toutes les phrases sélectionnées comme exclues du RAG"
       },
-      "sort-by-creation-date": "Trier par date de création",
+      "sort-by-update-date": "Trier par date de modification",
       "select-all": "Tout sélectionner",
       "deselect-all": "Tout désélectionner",
       "action-titles": {
