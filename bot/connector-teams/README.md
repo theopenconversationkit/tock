@@ -48,8 +48,11 @@ for more information.
 
 [Ngrok](https://ngrok.com/) is your friend. Prefer the Basic offer, to have a custom subdomain in order to avoid to have to change the endpoint every time you reboot ngrok.
 
-## Create an ApplicationId for your bot
-[https://dev.botframework.com/bots/new](https://dev.botframework.com/bots/new)
+## Create an Azure Bot
+Create an [Azure Bot resource](https://learn.microsoft.com/azure/bot-service/abs-quickstart) in the Azure portal,
+then get its App ID (_Microsoft App ID_ in the bot configuration) and create a client secret
+for this app in Microsoft Entra ID (_Manage Password_): they are the `appId` and the `password` of the connector.
+For a _Single Tenant_ bot, also note the _App Tenant ID_: it is the `tenantId` of the connector.
 
 ## Configure the connector Teams in Tock Studio
 You'll need your local endpoint, your appId and your password.
