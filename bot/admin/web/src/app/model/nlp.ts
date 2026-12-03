@@ -398,7 +398,10 @@ export class Sentence extends EntityContainer {
     this.classification.entities.splice(this.classification.entities.indexOf(e, 0), 1);
   }
 
-  statusDisplayed(): string {
+  /**
+   * The translation key of the sentence status, to display through the transloco pipe.
+   */
+  statusKey(): string {
     switch (this.status) {
       case SentenceStatus.deleted:
         return 'shared.sentence-training-entry.status.deleted';

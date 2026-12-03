@@ -70,7 +70,7 @@
               [ngClass]="'sentence-status-dot-' + sentence.statusTheme()"
               aria-hidden="true"
             ></span>
-            {{ sentence.statusDisplayed() | transloco }}
+            {{ sentence.statusKey() | transloco }}
           </span>
           <span [nbTooltip]="'shared.sentence-training-entry.sentence-configuration' | transloco">{{ sentence.configuration }}</span>
           @if (sentence.qualifier) {

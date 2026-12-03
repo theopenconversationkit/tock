@@ -45,7 +45,7 @@ describe('SentenceTrainingEntryComponent', () => {
 
   xit('should create', () => {
     // TODO: template lourd nécessitant un SentenceExtended complet
-    // (getSentenceId → normalize, statusDisplayed/statusTheme, classification.*,
+    // (getSentenceId → normalize, statusKey/statusTheme, classification.*,
     //  state.currentApplication.supportedLocales). À seeder si nécessaire.
     expect(component).toBeTruthy();
   });
