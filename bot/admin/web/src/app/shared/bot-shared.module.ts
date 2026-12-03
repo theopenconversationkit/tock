@@ -102,6 +102,7 @@ import { NgxSliderModule } from '@angular-slider/ngx-slider';
 import { ScrollComponent } from '../scroll/scroll.component';
 import { SortByOrderPipe } from './pipes/sort-by-order.pipe';
 import { ResilientDatePipe } from './pipes/resilient-date.pipe';
+import { LocalizedDatePipe } from './pipes/localized-date.pipe';
 import { TranslocoModule } from '@jsverse/transloco';
 
 @NgModule({
@@ -188,6 +189,7 @@ import { TranslocoModule } from '@jsverse/transloco';
     AnnotationTriggerComponent,
     SortByOrderPipe,
     ResilientDatePipe,
+    LocalizedDatePipe,
     JsonViewerDialogComponent,
     IntentDialogComponent
   ],
@@ -227,6 +229,7 @@ import { TranslocoModule } from '@jsverse/transloco';
     AnnotationTriggerComponent,
     SortByOrderPipe,
     ResilientDatePipe,
+    LocalizedDatePipe,
     JsonViewerDialogComponent,
     IntentDialogComponent
   ],

@@ -91,7 +91,7 @@ pour les utilisateurs.
 
 ## Parcourez les phrases du modèle
 
-L'onglet _Search_ permet de parcourir l'ensemble des phrases du modèle en utilisant un certain nombre de critères.
+L'onglet _All sentences_ permet de parcourir l'ensemble des phrases du modèle en utilisant un certain nombre de critères.
 Le plus utilisé est la recherche texte simple pour lequel il est également possible d'utiliser des expressions régulières.
 
 ![Recherche d'une phrase](../img/search.png "Recherche d'une phrase")

@@ -60,23 +60,87 @@
 
 .stats-details {
   border: 1px solid var(--input-basic-border-color);
-  padding: 0.5em;
-}
-
-.lineFirstButtonRetract {
-  margin-left: -8px;
-}
-.lineFirstLargeButtonRetract {
-  margin-left: -11px;
-}
-.lineFirstSmallButtonRetract {
-  margin-left: -5px;
+  padding: 0.75rem;
+  border-radius: 4px;
+  background-color: var(--background-basic-color-1);
 }
 
 .review {
   white-space: pre-wrap;
 }
 
-.action-button-active {
-  padding: 0.6em 0.5em !important;
+.sentence-status {
+  color: var(--text-basic-color);
+}
+
+// Colored dot telling sentence statuses apart at a glance; the status text keeps the default (contrasted) color
+.sentence-status-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.25rem;
+  border-radius: 50%;
+  vertical-align: middle;
+
+  @each $status in (info, success, danger, warning) {
+    &.sentence-status-dot-#{$status} {
+      background-color: var(--color-#{$status}-default);
+    }
+  }
+}
+
+// The number of buttons depends on the mode, the user role and standAlone: let them wrap
+.actions-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  align-items: center;
+  width: 100%;
+  margin-top: 0.75rem;
+  margin-bottom: 0.25rem;
+
+  button {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+
+    &.action-button-active {
+      transform: scale(1.15);
+      box-shadow: var(--shadow);
+    }
+  }
+}
+
+// In narrow layouts (sentence dialog open, create-story), the quick actions go below the sentence instead of squeezing it
+.sentence-header-zone {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  width: 100%;
+  gap: 1rem;
+  padding-right: 1rem;
+}
+
+tock-sentence-training-sentence {
+  flex: 1 1 12rem;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.quick-actions-right {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  align-items: center;
+
+  // Ghost basic Nebular buttons: theme-aware background, hover, active and focus states
+  .btn-text {
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: none;
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--color-primary-default);
+    outline-offset: 2px;
+  }
 }

@@ -81,7 +81,7 @@ utilisateurs ayant un rôle `admin` ou `technicalAdmin` dans _Tock Studio_ peuve
 
 > Pour en savoir plus, voir [_Rôles_](#roles).
 
-Dans les vues où les phrases sont affichées anonymisées (_Inbox_, _Search_ par exemple), un `admin` ou
+Dans les vues où les phrases sont affichées anonymisées (_Inbox_, _All sentences_ par exemple), un `admin` ou
 `technicalAdmin` peut décider d'afficher quand même (pour lui-même uniquement) une phrase non anonymisée grâce à l'action
 _Reveal the sentence_ (oeil ouvert).
 

@@ -398,32 +398,38 @@ export class Sentence extends EntityContainer {
     this.classification.entities.splice(this.classification.entities.indexOf(e, 0), 1);
   }
 
-  statusDisplayed(): string {
+  /**
+   * The translation key of the sentence status, to display through the transloco pipe.
+   */
+  statusKey(): string {
     switch (this.status) {
       case SentenceStatus.deleted:
-        return 'Deleted';
+        return 'shared.sentence-training-entry.status.deleted';
       case SentenceStatus.inbox:
-        return 'Inbox';
+        return 'shared.sentence-training-entry.status.inbox';
       case SentenceStatus.model:
-        return 'Included in model';
+        return 'shared.sentence-training-entry.status.model';
       case SentenceStatus.validated:
-        return 'Validated';
+        return 'shared.sentence-training-entry.status.validated';
     }
-    return 'unknown';
+    return 'shared.sentence-training-entry.status.unknown';
   }
 
-  statusColor(): string {
+  /**
+   * The Nebular status (theme color) of the sentence status: new (inbox), accepted (validated or in the model),
+   * deleted or unknown sentences can be told apart at a glance; the status text gives the exact status.
+   */
+  statusTheme(): 'info' | 'success' | 'danger' | 'warning' {
     switch (this.status) {
       case SentenceStatus.deleted:
-        return 'red';
+        return 'danger';
       case SentenceStatus.inbox:
-        return 'lightblue';
+        return 'info';
       case SentenceStatus.model:
-        return '#00d68f';
       case SentenceStatus.validated:
-        return 'mediumspringgreen ';
+        return 'success';
     }
-    return 'orange';
+    return 'warning';
   }
 
   clone(): Sentence {
