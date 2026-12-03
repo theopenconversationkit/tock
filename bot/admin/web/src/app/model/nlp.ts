@@ -413,7 +413,8 @@ export class Sentence extends EntityContainer {
   }
 
   /**
-   * The Nebular status (theme color) of the sentence status, used to tell statuses apart at a glance.
+   * The Nebular status (theme color) of the sentence status: new (inbox), accepted (validated or in the model),
+   * deleted or unknown sentences can be told apart at a glance; the status text gives the exact status.
    */
   statusTheme(): 'info' | 'success' | 'danger' | 'warning' {
     switch (this.status) {

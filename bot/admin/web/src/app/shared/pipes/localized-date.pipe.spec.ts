@@ -45,6 +45,11 @@ describe('LocalizedDatePipe', () => {
     expect(pipe.transform(date.toISOString(), { year: 'numeric' })).toBe('2026');
   });
 
+  it('falls back to the browser locale when the active language is not a valid locale', () => {
+    spyOn(transloco, 'getActiveLang').and.returnValue('fr_FR');
+    expect(pipe.transform(date)).toBe(new Intl.DateTimeFormat(undefined, LocalizedDatePipe.DATE_TIME).format(date));
+  });
+
   it('returns an empty string for missing or invalid values', () => {
     expect(pipe.transform(null)).toBe('');
     expect(pipe.transform(undefined)).toBe('');

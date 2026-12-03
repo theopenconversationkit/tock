@@ -81,7 +81,7 @@ users with an `admin` or `technicalAdmin` role in _Tock Studio_ can enable/disab
 
 > For more information, see [_Roles_](security.md#roles).
 
-In views where sentences are displayed anonymized (_Inbox_, _Search_ for example), an `admin` or
+In views where sentences are displayed anonymized (_Inbox_, _All sentences_ for example), an `admin` or
 `technicalAdmin` can decide to still display (for themselves only) a non-anonymized sentence using the
 _Reveal the sentence_ (eye open) action.
 

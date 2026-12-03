@@ -90,7 +90,7 @@ for users.
 
 ## Browse the model's sentences
 
-The _Search_ tab allows you to browse all the model's sentences using a certain number of criteria.
+The _All sentences_ tab allows you to browse all the model's sentences using a certain number of criteria.
 The most used is the simple text search for which it is also possible to use regular expressions.
 
 ![Search for a sentence](../img/search.png "Search for a sentence")

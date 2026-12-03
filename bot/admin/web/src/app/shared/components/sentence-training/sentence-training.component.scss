@@ -39,7 +39,7 @@
   }
 }
 
-::ng-deep .grid-columns-header nb-checkbox .text {
+:host ::ng-deep .grid-columns-header nb-checkbox .text {
   font-size: 0.9375rem;
   font-weight: 600;
 }

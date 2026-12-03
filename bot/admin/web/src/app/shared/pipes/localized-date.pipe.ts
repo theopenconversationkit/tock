@@ -38,8 +38,10 @@ export class LocalizedDatePipe implements PipeTransform {
     second: '2-digit'
   };
 
+  // Cached for the last language and options object, as an impure pipe is called on every change detection
   private formatter?: Intl.DateTimeFormat;
-  private formatterKey?: string;
+  private formatterLang?: string;
+  private formatterOptions?: Intl.DateTimeFormatOptions;
 
   constructor(private transloco: TranslocoService) {}
 
@@ -52,11 +54,20 @@ export class LocalizedDatePipe implements PipeTransform {
 
   private getFormatter(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
     const lang = this.transloco.getActiveLang();
-    const key = `${lang}|${JSON.stringify(options)}`;
-    if (!this.formatter || this.formatterKey !== key) {
-      this.formatter = new Intl.DateTimeFormat(lang, options);
-      this.formatterKey = key;
+    if (!this.formatter || this.formatterLang !== lang || this.formatterOptions !== options) {
+      this.formatter = LocalizedDatePipe.createFormatter(lang, options);
+      this.formatterLang = lang;
+      this.formatterOptions = options;
     }
     return this.formatter;
+  }
+
+  private static createFormatter(lang: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+    try {
+      return new Intl.DateTimeFormat(lang, options);
+    } catch (e) {
+      // Not a valid BCP 47 tag (e.g. a stale 'fr_FR' preferred language): use the browser locale
+      return new Intl.DateTimeFormat(undefined, options);
+    }
   }
 }
