@@ -148,12 +148,13 @@ internal class AuthenticateBotConnectorService(
 
     /**
      * The app id of an Emulator token: v1.0 tokens carry it in the "appid" claim, v2.0 tokens in the "azp" claim.
+     * As in the Bot Framework SDK, a token without version is a v1.0 token, and a token of another version has no valid app id.
      */
     internal fun emulatorTokenAppId(claims: JWTClaimsSet): Any? =
-        when (claims.getClaim("ver")) {
+        when (claims.getClaim("ver") ?: "1.0") {
             "1.0" -> claims.getClaim("appid")
             "2.0" -> claims.getClaim("azp")
-            else -> claims.getClaim("azp") ?: claims.getClaim("appid")
+            else -> null
         }
 
     /**

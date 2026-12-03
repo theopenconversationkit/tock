@@ -42,9 +42,15 @@ class EmulatorTokenTest {
     }
 
     @Test
-    fun `tokens without version are read from azp then appid`() {
-        assertEquals("appId", service.emulatorTokenAppId(claims("azp" to "appId")))
+    fun `tokens without version are v1 tokens`() {
         assertEquals("appId", service.emulatorTokenAppId(claims("appid" to "appId")))
+        assertNull(service.emulatorTokenAppId(claims("azp" to "appId")))
+        assertEquals("other", service.emulatorTokenAppId(claims("azp" to "appId", "appid" to "other")))
+    }
+
+    @Test
+    fun `tokens of an unknown version have no app id`() {
+        assertNull(service.emulatorTokenAppId(claims("ver" to "3.0", "azp" to "appId", "appid" to "appId")))
     }
 
     @Test

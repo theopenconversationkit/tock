@@ -171,10 +171,8 @@ internal class TeamsClient(
         override fun intercept(chain: Interceptor.Chain): Response {
             try {
                 tokenHandler.checkToken()
-            } catch (e: IOException) {
-                throw e
             } catch (e: Exception) {
-                // OkHttp expects an IOException from an interceptor
+                // OkHttp expects an IOException from an interceptor; the message tells the token request apart from the message sending
                 throw IOException("Unable to get a Microsoft access token: ${e.message}", e)
             }
 

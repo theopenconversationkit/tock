@@ -74,6 +74,7 @@ class AuthenticateBotConnectorServiceTest {
                 ",\"exp\":${expirationDate.epochSecond}," +
                 "\"aud\":\"fakeAppId\"," +
                 "\"azp\":\"fakeAppId\"," +
+                "\"ver\":\"2.0\"," +
                 "\"sub\":\"test\"," +
                 "\"serviceurl\": \"https://serviceurl\"}",
         ) as JSONObject

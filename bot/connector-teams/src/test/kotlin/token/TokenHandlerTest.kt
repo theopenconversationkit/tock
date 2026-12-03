@@ -27,6 +27,8 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -130,6 +132,34 @@ class TokenHandlerTest {
         } finally {
             handler.stopTokenCollector()
         }
+    }
+
+    @Test
+    fun `token without expiration is expired`() {
+        val handler = tokenHandler(DEFAULT_TENANT_ID)
+        handler.token = "aToken"
+        assertTrue(handler.isTokenExpired())
+    }
+
+    @Test
+    fun `concurrent token checks request a single token`() {
+        server.enqueue(
+            MockResponse()
+                .addHeader("Content-Type", "application/json")
+                .setBody("""{"token_type":"Bearer","expires_in":3600,"ext_expires_in":3600,"access_token":"aToken"}""")
+                .setBodyDelay(200, TimeUnit.MILLISECONDS),
+        )
+        val handler = tokenHandler(DEFAULT_TENANT_ID)
+
+        val executor = Executors.newFixedThreadPool(10)
+        try {
+            (1..10).map { executor.submit { handler.checkToken() } }.forEach { it.get(10, TimeUnit.SECONDS) }
+        } finally {
+            executor.shutdown()
+        }
+
+        assertEquals("aToken", handler.token)
+        assertEquals(1, server.requestCount)
     }
 
     @Test

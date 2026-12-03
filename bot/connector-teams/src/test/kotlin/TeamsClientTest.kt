@@ -127,6 +127,30 @@ class TeamsClientTest {
     }
 
     @Test
+    fun `unreachable token endpoint is reported as a token failure`() {
+        val server = MockWebServer()
+        server.start()
+        val url = server.url("/")
+        server.shutdown()
+        tokenHandler.loginApi =
+            retrofitBuilderWithTimeoutAndLogger(30000, logger)
+                .baseUrl(url)
+                .addJacksonConverter(tokenHandler.teamsMapper)
+                .build()
+                .create()
+        val activity =
+            Activity(ActivityTypes.MESSAGE).apply {
+                id = "1"
+                serviceUrl = url.toString()
+                conversation = ConversationAccount().apply { id = "conversation" }
+            }
+
+        val e = assertFailsWith<IOException> { TeamsClient(tokenHandler).sendMessage(activity, TeamsBotTextMessage("plop")) }
+
+        assertTrue(e.message.orEmpty().startsWith("Unable to get a Microsoft access token"), e.message)
+    }
+
+    @Test
     fun testTokenValidity() {
         val server = MockWebServer()
         val client = TeamsClient(tokenHandler)
