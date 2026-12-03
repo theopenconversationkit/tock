@@ -32,6 +32,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class TokenHandlerTest {
@@ -196,6 +197,67 @@ class TokenHandlerTest {
         } finally {
             handler.stopTokenCollector()
         }
+    }
+
+    @Test
+    fun `a reused failure keeps the original exception as cause`() {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("AADSTS90002: Tenant not found."))
+        val handler = tokenHandler(DEFAULT_TENANT_ID, failureRetryDelay = Duration.ofMinutes(1))
+
+        val first = assertFailsWith<IllegalStateException> { handler.checkToken() }
+        val second = assertFailsWith<IllegalStateException> { handler.checkToken() }
+
+        assertSame(first, second.cause)
+    }
+
+    @Test
+    fun `a message does not wait for a refresh of the timer while the token is valid`() {
+        server.enqueue(tokenResponse("firstToken", expiresIn = 300))
+        server.enqueue(tokenResponse("secondToken").setBodyDelay(3, TimeUnit.SECONDS))
+        val handler = tokenHandler(DEFAULT_TENANT_ID)
+        handler.checkToken()
+
+        handler.launchTokenCollector("connectorId", msInterval = 100)
+        try {
+            // the timer is now renewing the token, and holds the lock during the slow token request
+            Thread.sleep(500)
+            val start = System.currentTimeMillis()
+            handler.checkToken()
+            val elapsed = System.currentTimeMillis() - start
+
+            assertEquals("firstToken", handler.token)
+            assertTrue(elapsed < 1000, "checkToken waited $elapsed ms")
+        } finally {
+            handler.stopTokenCollector()
+        }
+    }
+
+    @Test
+    fun `launching the token collector again cancels the previous timer`() {
+        server.enqueue(tokenResponse("aToken"))
+        val handler = tokenHandler(DEFAULT_TENANT_ID)
+        val threadName = "microsoft-api-token-handling-relaunched"
+
+        handler.launchTokenCollector("relaunched")
+        handler.launchTokenCollector("relaunched")
+        handler.stopTokenCollector()
+
+        val deadline = System.currentTimeMillis() + 5000
+        while (Thread.getAllStackTraces().keys.any { it.name == threadName } && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50)
+        }
+        assertTrue(Thread.getAllStackTraces().keys.none { it.name == threadName })
+    }
+
+    @Test
+    fun `tenant id given to the constructor is normalized`() {
+        server.enqueue(tokenResponse("aToken"))
+        val handler = tokenHandler(" 72F988BF-86F1-41AF-91AB-2D7CD011DB47 ")
+
+        handler.checkToken()
+
+        assertEquals("/72f988bf-86f1-41af-91ab-2d7cd011db47/oauth2/v2.0/token", server.takeRequest().path)
+        assertFailsWith<IllegalArgumentException> { TokenHandler("fakeId", "fakePassword", "contoso/../common") }
     }
 
     @Test

@@ -39,8 +39,13 @@ import kotlin.concurrent.fixedRateTimer
 class TokenHandler(
     private val appId: String,
     private val password: String,
-    private val tenantId: String,
+    tenantId: String,
 ) {
+    /**
+     * The tenant, normalized and checked by [normalizeTenantId].
+     */
+    private val tenantId: String = normalizeTenantId(tenantId)
+
     /**
      * Creates a token handler for a Multi Tenant bot.
      */
@@ -133,7 +138,7 @@ class TokenHandler(
     internal var failureRetryDelay: Duration = Duration.ofSeconds(10)
 
     @Volatile
-    private var lastFailure: Pair<Instant, String>? = null
+    private var lastFailure: Pair<Instant, Exception>? = null
 
     /**
      * Requests a new token if there is none or if it is expired.
@@ -145,17 +150,30 @@ class TokenHandler(
      *
      * Synchronized, so that concurrent messages and the refresh timer request a single token.
      */
-    @Synchronized
     private fun checkToken(margin: Duration) {
+        // a valid token is used without taking the lock, so that a message never waits for a refresh of the timer
+        // (the expiration is set before the token, and both are volatile)
+        if (token != null && !expiresWithin(margin)) return
+        fetchTokenIfNeeded(margin)
+    }
+
+    @Synchronized
+    private fun fetchTokenIfNeeded(margin: Duration) {
+        // checked again: another thread may have fetched the token while this one was waiting for the lock
         if (token != null && !expiresWithin(margin)) return
         lastFailure
             ?.takeIf { (failureDate, _) -> Instant.now().isBefore(failureDate.plus(failureRetryDelay)) }
-            ?.let { (_, message) -> error("$message (not retried yet: the token request failed less than ${failureRetryDelay.seconds} s ago)") }
+            ?.let { (_, failure) ->
+                throw IllegalStateException(
+                    "${failure.message} (not retried yet: the token request failed less than ${failureRetryDelay.seconds} s ago)",
+                    failure,
+                )
+            }
         try {
             fetchToken()
             lastFailure = null
         } catch (e: Exception) {
-            lastFailure = Instant.now() to (e.message ?: e.toString())
+            lastFailure = Instant.now() to e
             throw e
         }
     }
@@ -196,6 +214,10 @@ class TokenHandler(
     ) {
         refreshTokenAndLogError(EXPIRATION_MARGIN)
         // the timer is started even if the first token request failed, so that the token is requested again later
+        // a connector registered again must not leave its previous timer running
+        if (::tokenTimerTask.isInitialized) {
+            tokenTimerTask.cancel()
+        }
         tokenTimerTask =
             fixedRateTimer(
                 name = "microsoft-api-token-handling-$connectorId",

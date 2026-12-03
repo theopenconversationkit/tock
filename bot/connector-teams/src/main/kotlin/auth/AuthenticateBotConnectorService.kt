@@ -58,14 +58,16 @@ internal class AuthenticateBotConnectorService(
      * plus those of the bot's own tenant for a Single Tenant bot.
      */
     internal val emulatorIssuers: List<String> =
-        if (tenantId == TokenHandler.DEFAULT_TENANT_ID) {
-            ISSUER_BOT_FWK_EMULATOR
-        } else {
-            ISSUER_BOT_FWK_EMULATOR +
-                listOf(
-                    "https://sts.windows.net/$tenantId/",
-                    "https://login.microsoftonline.com/$tenantId/v2.0",
-                )
+        TokenHandler.normalizeTenantId(tenantId).let { tenant ->
+            if (tenant == TokenHandler.DEFAULT_TENANT_ID) {
+                ISSUER_BOT_FWK_EMULATOR
+            } else {
+                ISSUER_BOT_FWK_EMULATOR +
+                    listOf(
+                        "https://sts.windows.net/$tenant/",
+                        "https://login.microsoftonline.com/$tenant/v2.0",
+                    )
+            }
         }
 
     /**

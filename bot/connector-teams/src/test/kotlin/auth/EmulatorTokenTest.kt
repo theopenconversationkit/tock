@@ -61,6 +61,13 @@ class EmulatorTokenTest {
     }
 
     @Test
+    fun `tenant id is normalized`() {
+        val issuers = AuthenticateBotConnectorService("appId", " 72F988BF-86F1-41AF-91AB-2D7CD011DB47 ").emulatorIssuers
+        assertTrue(issuers.contains("https://sts.windows.net/$tenantId/"))
+        assertEquals(ISSUER_BOT_FWK_EMULATOR, AuthenticateBotConnectorService("appId", "").emulatorIssuers)
+    }
+
+    @Test
     fun `only the Bot Framework issuers are accepted for a Multi Tenant bot`() {
         assertEquals(ISSUER_BOT_FWK_EMULATOR, AuthenticateBotConnectorService("appId").emulatorIssuers)
     }
