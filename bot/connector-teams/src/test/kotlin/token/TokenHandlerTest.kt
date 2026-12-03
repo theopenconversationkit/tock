@@ -73,6 +73,21 @@ class TokenHandlerTest {
     }
 
     @Test
+    fun `tenant id is lowercased`() {
+        assertEquals(
+            "72f988bf-86f1-41af-91ab-2d7cd011db47",
+            normalizeTenantId("72F988BF-86F1-41AF-91AB-2D7CD011DB47"),
+        )
+    }
+
+    @Test
+    fun `multi-tenant endpoints are rejected`() {
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId("common") }
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId("Organizations") }
+        assertFailsWith<IllegalArgumentException> { normalizeTenantId("consumers") }
+    }
+
+    @Test
     fun `tenant id that is neither a GUID nor a domain is rejected`() {
         assertFailsWith<IllegalArgumentException> { normalizeTenantId("contoso/../common") }
         assertFailsWith<IllegalArgumentException> { normalizeTenantId("my tenant") }

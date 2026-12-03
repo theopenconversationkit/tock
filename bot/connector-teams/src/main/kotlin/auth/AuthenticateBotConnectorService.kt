@@ -24,6 +24,7 @@ import com.nimbusds.jose.crypto.ECDSAVerifier
 import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.nimbusds.jose.jwk.ECKey
 import com.nimbusds.jose.jwk.RSAKey
+import com.nimbusds.jwt.JWTClaimsSet
 import com.nimbusds.jwt.SignedJWT
 import io.vertx.core.MultiMap
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +57,7 @@ internal class AuthenticateBotConnectorService(
      * Issuers accepted for Bot Framework Emulator tokens: those of the Bot Framework tenant,
      * plus those of the bot's own tenant for a Single Tenant bot.
      */
-    private val emulatorIssuers: List<String> =
+    internal val emulatorIssuers: List<String> =
         if (tenantId == TokenHandler.DEFAULT_TENANT_ID) {
             ISSUER_BOT_FWK_EMULATOR
         } else {
@@ -136,7 +137,7 @@ internal class AuthenticateBotConnectorService(
                 throw ForbiddenException("Issuer is not valid")
             }
             if (!signedJWT.jwtClaimsSet.audience.contains(appId)) throw ForbiddenException("Audience is not valid")
-            if (signedJWT.jwtClaimsSet.getClaim("azp") != appId) throw ForbiddenException("AppId claim is not valid")
+            if (emulatorTokenAppId(signedJWT.jwtClaimsSet) != appId) throw ForbiddenException("AppId claim is not valid")
             checkValidity(signedJWT)
             checkSignature(signedJWT, jwkHandler)
         } catch (e: Exception) {
@@ -144,6 +145,16 @@ internal class AuthenticateBotConnectorService(
         }
         return true
     }
+
+    /**
+     * The app id of an Emulator token: v1.0 tokens carry it in the "appid" claim, v2.0 tokens in the "azp" claim.
+     */
+    internal fun emulatorTokenAppId(claims: JWTClaimsSet): Any? =
+        when (claims.getClaim("ver")) {
+            "1.0" -> claims.getClaim("appid")
+            "2.0" -> claims.getClaim("azp")
+            else -> claims.getClaim("azp") ?: claims.getClaim("appid")
+        }
 
     /**
      * @see https://docs.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication?view=azure-bot-service-4.0#connector-to-bot

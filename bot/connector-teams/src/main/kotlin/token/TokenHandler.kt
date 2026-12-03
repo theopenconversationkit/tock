@@ -49,17 +49,26 @@ class TokenHandler(
         private val tenantIdPattern = Regex("[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
 
         /**
-         * Returns the trimmed [tenantId], or [DEFAULT_TENANT_ID] if it is null or blank.
+         * Multi-tenant endpoints of Microsoft Entra ID: they are not tenants, and cannot issue client credentials tokens.
+         */
+        private val reservedTenantIds = setOf("common", "organizations", "consumers")
+
+        /**
+         * Returns the trimmed and lowercased [tenantId] (Microsoft Entra ID writes tenant GUIDs in lower case in token issuers),
+         * or [DEFAULT_TENANT_ID] if it is null or blank.
          *
-         * @throws IllegalArgumentException if the tenant id is neither a GUID nor a domain name
+         * @throws IllegalArgumentException if the tenant id is neither a GUID nor a domain name, or is a multi-tenant endpoint
          */
         fun normalizeTenantId(tenantId: String?): String {
-            val trimmed = tenantId?.trim()
-            if (trimmed.isNullOrEmpty()) return DEFAULT_TENANT_ID
-            require(tenantIdPattern.matches(trimmed)) {
-                "Invalid Teams tenant id '$trimmed': expected the Azure AD tenant GUID or domain name"
+            val normalized = tenantId?.trim()?.lowercase()
+            if (normalized.isNullOrEmpty()) return DEFAULT_TENANT_ID
+            require(tenantIdPattern.matches(normalized)) {
+                "Invalid Teams tenant id '$normalized': expected the Azure AD tenant GUID or domain name"
             }
-            return trimmed
+            require(normalized !in reservedTenantIds) {
+                "Invalid Teams tenant id '$normalized': expected the bot's own tenant, not a multi-tenant endpoint"
+            }
+            return normalized
         }
     }
 
