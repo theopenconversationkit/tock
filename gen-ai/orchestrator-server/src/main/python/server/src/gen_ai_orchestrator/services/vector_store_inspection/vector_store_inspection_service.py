@@ -236,7 +236,16 @@ async def get_indexes(
         text("""
             SELECT
                 c.name AS index_name,
-                COALESCE(MAX(e.cmetadata->>'index_session_id'), '') AS index_session_id,
+                COALESCE(
+                    (
+                        SELECT s.cmetadata->>'index_session_id'
+                        FROM langchain_pg_embedding s
+                        WHERE s.collection_id = c.uuid
+                          AND s.cmetadata->>'index_session_id' IS NOT NULL
+                        LIMIT 1
+                    ),
+                    substr(c.name, char_length(:prefix) + 1)
+                ) AS index_session_id,
                 COALESCE(MAX(e.cmetadata->>'index_datetime'), '') AS index_datetime,
                 COUNT(DISTINCT e.cmetadata->>'id')
                     FILTER (WHERE e.cmetadata->>'id' IS NOT NULL) AS document_count,

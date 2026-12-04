@@ -25,6 +25,8 @@ Description:
     Document chunks will then be indexed into a vector store specified on the configuration file .
     The index name is automatically generated based on the namespace, bot ID, and a unique identifier
     (UUID). For example, in OpenSearch: ns-{namespace}-bot-{bot_id}-session-{uuid4}.
+    When an index name is imposed, it must follow that same format: the session UUID is read from it
+    (and stored, hyphenated, in each chunk as 'index_session_id'); any other name is refused.
     Indexing details will be displayed on the console at the end of the operation,
     and saved in a specific log file in ./logs
 
@@ -156,6 +158,38 @@ def normalize_opensearch_index_name(
     return normalized
 
 
+_SESSION_UUID_IN_INDEX_NAME = re.compile(
+    r'(?:^|[_-])session[_-]'
+    r'([0-9a-f]{8})[_-]([0-9a-f]{4})[_-]([0-9a-f]{4})[_-]([0-9a-f]{4})[_-]([0-9a-f]{12})$'
+)
+
+
+def session_uuid_from_index_name(
+    provider: VectorStoreProvider, namespace: str, bot_id: str, index_name: str
+) -> str:
+    """
+    Derive the indexing session id (a canonical, hyphenated UUID) from an imposed index name.
+
+    The session id written in each chunk metadata (`index_session_id`) must be the one the index name is built
+    from, so that Tock resolves the collection back from the id: normalize_index_name(ns, bot, session) == index_name.
+    Any index name that does not follow this contract is refused.
+    """
+    match = _SESSION_UUID_IN_INDEX_NAME.search(index_name.lower())
+    if match is None:
+        raise ValueError(
+            f"Index name '{index_name}' does not end with a session UUID "
+            f"(expected: ns-{namespace}-bot-{bot_id}-session-<uuid>)."
+        )
+    session_uuid = '-'.join(match.groups())
+    if normalize_index_name(provider, namespace, bot_id, session_uuid) != index_name:
+        raise ValueError(
+            f"Index name '{index_name}' does not match namespace '{namespace}', bot '{bot_id}' "
+            f"and session UUID '{session_uuid}'; expected "
+            f"'{normalize_index_name(provider, namespace, bot_id, session_uuid)}'."
+        )
+    return session_uuid
+
+
 def assert_embedding_model_matches_existing_index(
     index_name: str, existing_metadata: dict, requested_model: Optional[str], logger
 ) -> None:
@@ -190,7 +224,7 @@ def main():
     logger = configure_logging(cli_args)
 
     index_name: str = ''
-    session_uuid: str = str(uuid4())
+    session_uuid: str = ''
     documents_count: int = 0
     chunks_count: int = 0
     try:
@@ -202,6 +236,18 @@ def main():
 
         location = f"{input_config.bot.file_location}/{input_config.bot.namespace}-{input_config.bot.bot_id}"
         data_csv_file = f"{location}/input/{input_config.data_csv_file}"
+
+        # The session id is the one the index name is built from. An imposed index name must carry a
+        # valid (hyphenated) session UUID, otherwise it is refused.
+        if input_config.document_index_name is None:
+            session_uuid = str(uuid4())
+        else:
+            session_uuid = session_uuid_from_index_name(
+                input_config.vector_store_setting.provider,
+                input_config.bot.namespace,
+                input_config.bot.bot_id,
+                input_config.document_index_name,
+            )
 
         logger.debug(
             f"Beginning indexation session {session_uuid} at '{formatted_datetime}'"
