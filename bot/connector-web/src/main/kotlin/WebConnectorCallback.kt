@@ -200,6 +200,7 @@ internal class WebConnectorCallback(
     fun sendStreamedResponse(action: Action) {
         streamStarted.set(true)
         responder?.sse(webMapper.writeValueAsString(createResponse(listOf(action))))
+        if (action.metadata.lastAnswer) responder?.endOfAnswer()
     }
 
     /** Forwards a RAG token to the client over the standard SSE channel; `/sse/direct` does not receive tokens. */
@@ -307,7 +308,7 @@ internal class WebConnectorCallback(
     override fun eventAnswered(event: Event) {
         super.eventAnswered(event)
         // a streamed response is made of events: there is no JSON response to send
-        if (!streamedResponse) sendResponse()
+        if (streamedResponse) responder?.endOfAnswer() else sendResponse()
     }
 
     override fun exceptionThrown(
@@ -317,7 +318,10 @@ internal class WebConnectorCallback(
         super.exceptionThrown(event, throwable)
         // a started stream has already sent the error message of the bot: it stays open, as on master, rather than
         // being aborted after it
-        if (streamStarted.get()) return
+        if (streamStarted.get()) {
+            responder?.endOfAnswer()
+            return
+        }
         if (answered.compareAndSet(false, true)) {
             WebRequestInfosByEvent.invalidate(eventId)
             responder?.fail(throwable)

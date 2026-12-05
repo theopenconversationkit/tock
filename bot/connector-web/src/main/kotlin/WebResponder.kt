@@ -37,6 +37,12 @@ internal interface WebResponder {
     /** Sends a server-sent event (and starts the events if needed). */
     fun sse(data: String)
 
+    /**
+     * The bot has sent its last event. The server-sent events stay open, as with the Vert.x routes (the client knows
+     * the last answer by its `lastAnswer` metadata), unless the server buffers its responses: it would never send them.
+     */
+    fun endOfAnswer() {}
+
     /** Fails the request: a 500, or an aborted stream once it has started. */
     fun fail(throwable: Throwable)
 }
@@ -44,6 +50,8 @@ internal interface WebResponder {
 /** The responder of a server independent route. */
 internal class HttpWebResponder(
     private val response: DeferredHttpResponse,
+    /** Whether the server buffers its responses ([ai.tock.shared.http.HttpRequest.bufferedResponse]). */
+    private val bufferedResponse: Boolean = false,
 ) : WebResponder {
     override fun json(body: String) {
         response.complete(HttpResponse(headers = mapOf("Content-Type" to listOf("application/json")), body = body.toByteArray()))
@@ -54,6 +62,10 @@ internal class HttpWebResponder(
             response.startStream(headers = ServerSentEvents.headers)
         }
         response.write(ServerSentEvents.message(data))
+    }
+
+    override fun endOfAnswer() {
+        if (bufferedResponse && response.isStreaming) response.close()
     }
 
     override fun fail(throwable: Throwable) {
