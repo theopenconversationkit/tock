@@ -179,7 +179,11 @@ class WebConnector internal constructor(
                     route(method, "$path/sse/direct") { request ->
                         cors.handle(request) {
                             val body = request.header("message") ?: request.bodyAsString.ifEmpty { null }
-                            if (body == null) {
+                            if (request.bufferedResponse) {
+                                // events that never end: an EventSource would get them all at once, then reconnect
+                                // and send its message again
+                                HttpResponse.text("Server-sent events need a server that streams its responses", 501)
+                            } else if (body == null) {
                                 logger.error { "message is mandatory and is missing" }
                                 HttpResponse.text("Internal Server Error", 500)
                             } else {
@@ -215,7 +219,7 @@ class WebConnector internal constructor(
                     val response = DeferredHttpResponse()
                     val answer =
                         timed {
-                            handleRequest(controller, WebRequestInfos.of(request), body, transientContext, HttpWebResponder(response), detached = true)
+                            handleRequest(controller, WebRequestInfos.of(request), body, transientContext, HttpWebResponder(response, request.bufferedResponse), detached = true)
                             response.await(responseTimeout)
                         }
                     authentication.setCookies.fold(answer) { answered, cookie -> answered.withHeader("Set-Cookie", cookie) }

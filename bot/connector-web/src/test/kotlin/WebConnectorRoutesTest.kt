@@ -19,6 +19,7 @@ package ai.tock.bot.connector.web
 import ai.tock.bot.connector.ConnectorData
 import ai.tock.bot.engine.ConnectorController
 import ai.tock.bot.engine.action.Action
+import ai.tock.bot.engine.action.ActionMetadata
 import ai.tock.bot.engine.action.SendSentence
 import ai.tock.bot.engine.event.Event
 import ai.tock.bot.engine.user.PlayerId
@@ -125,11 +126,14 @@ class WebConnectorRoutesTest {
      * Posts [body] in the background of this test: the bot processes its event later, through the returned callback.
      * The test runs in virtual time, so that it can wait as long as the timeout of the route without delay.
      */
-    private suspend fun TestScope.postDetached(body: String = """{"query":"hi","userId":"u","locale":"fr"}"""): Pair<Deferred<HttpResponse>, WebConnectorCallback> {
+    private suspend fun TestScope.postDetached(
+        body: String = """{"query":"hi","userId":"u","locale":"fr"}""",
+        bufferedResponse: Boolean = false,
+    ): Pair<Deferred<HttpResponse>, WebConnectorCallback> {
         val handled = CompletableDeferred<WebConnectorCallback>()
         every { controller.handle(capture(event), capture(data)) } answers { handled.complete(data.captured.callback as WebConnectorCallback) }
         val routes = WebConnector("web", "/web", WebConnectorSecurity.Http(HttpWebSecurityPassthrough), "/public/web").routes(controller, HttpWebSecurityPassthrough)
-        val response = backgroundScope.async { routes.handle(HttpRequest(HttpMethod.POST, "/web", body = body.toByteArray())) }
+        val response = backgroundScope.async { routes.handle(HttpRequest(HttpMethod.POST, "/web", body = body.toByteArray(), bufferedResponse = bufferedResponse)) }
         return response to handled.await()
     }
 
@@ -184,6 +188,44 @@ class WebConnectorRoutesTest {
             assertEquals(200, stream.status)
             assertNull(ended, "the stream is ended or aborted")
             assertTrue(chunks.single().contains("error"), chunks.toString())
+        }
+
+    @Test
+    fun `GIVEN a server that buffers its responses WHEN the bot streams its last answer THEN the stream ends, so that it can be sent`() =
+        runTest {
+            val (response, callback) = postDetached("""{"query":"hi","userId":"u","locale":"fr","streamedResponse":true}""", bufferedResponse = true)
+
+            callback.sendStreamedResponse(SendSentence(PlayerId("bot", PlayerType.bot), "web", PlayerId("u"), "first"))
+            callback.sendStreamedResponse(
+                SendSentence(PlayerId("bot", PlayerType.bot), "web", PlayerId("u"), "last", metadata = ActionMetadata(lastAnswer = true)),
+            )
+
+            val body = String(response.await().bufferedBody())
+            assertTrue(body.contains("first") && body.contains("last"), body)
+        }
+
+    @Test
+    fun `GIVEN a server that buffers its responses WHEN the bot answers a streamed request without last answer THEN the stream ends`() =
+        runTest {
+            val (response, callback) = postDetached("""{"query":"hi","userId":"u","locale":"fr","streamedResponse":true}""", bufferedResponse = true)
+
+            callback.sendStreamedResponse(SendSentence(PlayerId("bot", PlayerType.bot), "web", PlayerId("u"), "only"))
+            callback.eventAnswered(event.captured)
+
+            assertTrue(String(response.await().bufferedBody()).contains("only"))
+        }
+
+    @Test
+    fun `GIVEN a streaming server WHEN the bot streams its last answer THEN the stream stays open, as with Vert_x`() =
+        runTest {
+            val (response, callback) = postDetached("""{"query":"hi","userId":"u","locale":"fr","streamedResponse":true}""")
+
+            callback.sendStreamedResponse(
+                SendSentence(PlayerId("bot", PlayerType.bot), "web", PlayerId("u"), "last", metadata = ActionMetadata(lastAnswer = true)),
+            )
+            callback.eventAnswered(event.captured)
+
+            assertNull(withTimeoutOrNull(1_000) { response.await().bufferedBody() }, "the stream is ended")
         }
 
     @Test

@@ -44,6 +44,8 @@ enum class HttpMethod {
  * @property remoteAddress the address of the client, when known
  * @property rawQuery the query string as received (undecoded), when known: the signatures of some webhooks are
  * computed on it
+ * @property bufferedResponse true when the server sends the response at once, at the end of its [HttpResponse.stream]
+ * (a buffered AWS Lambda response): a route must then end its streams, even those that a streaming server keeps open
  */
 class HttpRequest(
     val method: HttpMethod,
@@ -54,6 +56,7 @@ class HttpRequest(
     val body: ByteArray = ByteArray(0),
     val remoteAddress: String? = null,
     val rawQuery: String? = null,
+    val bufferedResponse: Boolean = false,
 ) {
     val headers: Map<String, List<String>> = TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER).apply { putAll(headers) }
 
@@ -77,7 +80,7 @@ class HttpRequest(
     fun pathParameter(name: String): String? = pathParameters[name]
 
     /** A copy of this request with the given path parameters. */
-    fun withPathParameters(parameters: Map<String, String>): HttpRequest = HttpRequest(method, path, headers, queryParameters, parameters, body, remoteAddress, rawQuery)
+    fun withPathParameters(parameters: Map<String, String>): HttpRequest = HttpRequest(method, path, headers, queryParameters, parameters, body, remoteAddress, rawQuery, bufferedResponse)
 }
 
 internal object HttpPaths {
