@@ -25,6 +25,7 @@ import io.vertx.kotlin.coroutines.dispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -59,6 +60,7 @@ class VertxHttpRoutesTest {
                     ).withHeader("X-Tock", "1")
             }
             get("/failure") { error("boom") }
+            get("/timeout") { withTimeout(10) { CompletableDeferred<HttpResponse>().await() } }
             get("/pending") {
                 pendingStarted.complete(Unit)
                 try {
@@ -133,6 +135,16 @@ class VertxHttpRoutesTest {
     fun `GIVEN a handler that fails WHEN it is called THEN the router answers 500`() {
         val response =
             client.send(HttpRequest.newBuilder(URI("http://localhost:$port/failure")).build(), BodyHandlers.ofString())
+
+        assertEquals(500, response.statusCode())
+    }
+
+    @Test
+    fun `GIVEN a handler whose timeout expires WHEN it is called THEN the router answers 500 rather than nothing`() {
+        val response =
+            client
+                .sendAsync(HttpRequest.newBuilder(URI("http://localhost:$port/timeout")).build(), BodyHandlers.ofString())
+                .get(10, TimeUnit.SECONDS)
 
         assertEquals(500, response.statusCode())
     }
