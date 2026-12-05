@@ -40,8 +40,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -164,6 +166,24 @@ class WebConnectorRoutesTest {
             callback.sendResponse()
 
             assertEquals(500, response.await().status)
+        }
+
+    @Test
+    fun `GIVEN a streamed answer WHEN the processing fails after the error message of the bot THEN the stream is not aborted`() =
+        runTest {
+            val (response, callback) = postDetached("""{"query":"hi","userId":"u","locale":"fr","streamedResponse":true}""")
+            val error = SendSentence(PlayerId("bot", PlayerType.bot), "web", PlayerId("u"), "error")
+
+            callback.sendStreamedResponse(error)
+            callback.exceptionThrown(event.captured, IllegalStateException("boom"))
+            val stream = response.await()
+            // the stream stays open after the last answer: read it for a while, as the client would
+            val chunks = mutableListOf<String>()
+            val ended = withTimeoutOrNull(1_000) { stream.stream!!.invoke { chunks += String(it) } }
+
+            assertEquals(200, stream.status)
+            assertNull(ended, "the stream is ended or aborted")
+            assertTrue(chunks.single().contains("error"), chunks.toString())
         }
 
     @Test
