@@ -18,6 +18,8 @@ Artifacts are published on [Maven Central](https://central.sonatype.com/namespac
   `ValueResolverRepository.registerCustomValueType` are read, the other values are ignored
 * Mongo: the mapping moves to Jackson 3 (kmongo-dsl), the rest of Tock stays on Jackson 2; an extension that provides
   a Jackson 2 module with `JacksonModuleServiceLoader` must now implement `Jackson2ModuleServiceLoader`
+* Connectors: the callbacks of Alcmeon and iAdvize change, and the connector routes answer 504 after a configurable
+  timeout (see [Upgrade](../operate/upgrade.md#2692))
 
 ## 26.9.1 (2026-11-02)
 
