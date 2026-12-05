@@ -53,23 +53,28 @@ import ai.tock.iadvize.client.graphql.IadvizeGraphQLClient
 import ai.tock.shared.Executor
 import ai.tock.shared.defaultLocale
 import ai.tock.shared.error
+import ai.tock.shared.http.DeferredHttpResponse
 import ai.tock.shared.http.HttpMethod
 import ai.tock.shared.http.HttpRequest
 import ai.tock.shared.http.HttpResponse
 import ai.tock.shared.http.HttpRoutes
 import ai.tock.shared.injector
 import ai.tock.shared.jackson.mapper
+import ai.tock.shared.longProperty
 import ai.tock.shared.propertyOrNull
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.github.salomonbrys.kodein.instance
 import io.vertx.core.json.JsonObject
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mu.KotlinLogging
 import org.apache.commons.lang3.LocaleUtils
+import java.time.Duration
 import java.time.LocalDateTime
 import java.util.Locale
+
+/** How long a server independent route waits for the bot to answer before a 504. */
+private val responseTimeout: Duration = Duration.ofSeconds(longProperty("tock_iadvize_response_timeout_seconds", 300))
 
 private const val QUERY_ID_OPERATOR: String = "idOperator"
 private const val QUERY_ID_CONVERSATION: String = "idConversation"
@@ -134,7 +139,7 @@ class IadvizeConnector internal constructor(
         iadvizeHandler: IadvizeHttpHandler,
     ) {
         route(method, routePath) { request ->
-            val response = CompletableDeferred<HttpResponse>()
+            val response = DeferredHttpResponse()
             val responder =
                 object : IadvizeResponder {
                     override fun json(response: Any) {
@@ -169,7 +174,7 @@ class IadvizeConnector internal constructor(
                 logger.error(error)
                 response.complete(HttpResponse.text("Internal Server Error", 500))
             }
-            response.await()
+            response.await(responseTimeout)
         }
     }
 

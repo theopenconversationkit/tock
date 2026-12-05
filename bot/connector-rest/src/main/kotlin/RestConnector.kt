@@ -42,17 +42,22 @@ import ai.tock.bot.engine.user.PlayerType
 import ai.tock.bot.engine.user.UserPreferences
 import ai.tock.shared.booleanProperty
 import ai.tock.shared.error
+import ai.tock.shared.http.DeferredHttpResponse
 import ai.tock.shared.http.HttpResponse
 import ai.tock.shared.http.HttpRoutes
 import ai.tock.shared.jackson.mapper
+import ai.tock.shared.longProperty
 import ai.tock.shared.security.HttpRequestFilter
 import ai.tock.shared.security.RequestFilter
 import com.fasterxml.jackson.module.kotlin.readValue
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mu.KotlinLogging
+import java.time.Duration
 import java.util.Locale
+
+/** How long a server independent route waits for the bot to answer before a 504. */
+private val responseTimeout: Duration = Duration.ofSeconds(longProperty("tock_rest_response_timeout_seconds", 300))
 
 /**
  *
@@ -112,7 +117,7 @@ class RestConnector private constructor(
                 if (!filter.accept(request)) {
                     return@post HttpResponse.status(403)
                 }
-                val response = CompletableDeferred<HttpResponse>()
+                val response = DeferredHttpResponse()
                 try {
                     // blocking, as the former Vert.x route: not on the event loop of the server
                     withContext(Dispatchers.IO) {
@@ -136,7 +141,7 @@ class RestConnector private constructor(
                     logger.error(t)
                     response.complete(internalServerError())
                 }
-                response.await()
+                response.await(responseTimeout)
             }
         }
 
