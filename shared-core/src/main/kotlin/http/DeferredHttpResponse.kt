@@ -67,7 +67,7 @@ class DeferredHttpResponse {
         streaming = true
         val keepAliveChunk = keepAlive?.toByteArray(StandardCharsets.UTF_8)
         response.complete(
-            HttpResponse(status, headers) { writer ->
+            HttpResponse(status, headers) { writer: HttpBodyWriter ->
                 prelude?.let { writer.write(it.toByteArray(StandardCharsets.UTF_8)) }
                 while (true) {
                     val result =
