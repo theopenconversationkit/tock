@@ -116,6 +116,8 @@ class LambdaHandler {
             rawQuery = event.path("rawQueryString").asText("").ifEmpty { null },
             body = body,
             remoteAddress = http.path("sourceIp").takeIf { it.isTextual }?.asText(),
+            // the response is buffered: toEvent sends the chunks of a stream at its end
+            bufferedResponse = true,
         )
     }
 

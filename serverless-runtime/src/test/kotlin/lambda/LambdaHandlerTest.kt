@@ -41,6 +41,7 @@ import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Installed by [LambdaHandler], declared in the test resources. */
 class TestLambdaApplication : ServerlessApplication {
@@ -116,6 +117,8 @@ class LambdaHandlerTest {
         assertEquals("t", request.header("X-Auth-Token"))
         assertEquals("c=1; d=2", request.header("Cookie"))
         assertEquals("10.0.0.1", request.remoteAddress)
+        // the response is sent at once: the routes end their streams
+        assertTrue(request.bufferedResponse)
     }
 
     @Test
