@@ -153,8 +153,10 @@ dependencies: WhatsApp Cloud, Messenger, WhatsApp, Slack, Google Chat, Teams, Ma
 web and OpenAI API.
 
 * **Web and OpenAI API.** Their answers are JSON, or server-sent events for the streamed answers
-  (`tock_web_direct_sse` for the web connector, `"stream": true` for a chat completion). The events reach the client
-  as they are sent with Cloud Run; a buffered AWS Lambda response sends them all at its end.
+  (`"streamedResponse": true` or `tock_web_direct_sse` for the web connector, `"stream": true` for a chat
+  completion). The events reach the client as they are sent with Cloud Run. A buffered AWS Lambda response sends them
+  all at its end, once the bot has answered; the direct server-sent events of the web connector
+  (`tock_web_direct_sse`), which would never end, answer `501` there.
 * **Web security.** The users are authenticated by an `HttpWebSecurity`, chosen by the `web_security_mode` of the
   connector: `PASSTHROUGH`, `COOKIES` and `COOKIES_ENCRYPTED` are provided, with the cookies of the Vert.x handlers.
   A project that binds its own Vert.x `WebSecurityHandler` (a `JWT` mode...) keeps the Vert.x routes: to run in the

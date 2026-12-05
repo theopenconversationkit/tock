@@ -80,6 +80,8 @@ class RequestQueueingTest {
         assertEquals("""{"entry":[]}""", replayed.bodyAsString)
         assertEquals("sha256=abc", replayed.header("x-hub-signature-256"))
         assertEquals("10.0.0.1", replayed.remoteAddress)
+        // nobody reads the response: its stream must end
+        assertTrue(replayed.bufferedResponse)
     }
 
     @Test
