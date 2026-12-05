@@ -152,10 +152,25 @@ class OpenAIConnector internal constructor(
                     logger.warn { "null body for chat completion" }
                     HttpResponse.text("Internal Server Error", 500)
                 } else {
-                    handleRequest(controller, body, request.header("X-OpenWebUI-Chat-Id"), request.header("Accept-Language"), HttpOpenAIResponder(response), detached = true)
-                    response.await(responseTimeout)
+                    timed {
+                        handleRequest(controller, body, request.header("X-OpenWebUI-Chat-Id"), request.header("Accept-Language"), HttpOpenAIResponder(response), detached = true)
+                        response.await(responseTimeout)
+                    }
                 }
             }
+        }
+    }
+
+    /** Measures [block] as `openai_webhook`: a route of the server measures its request until it is answered or streamed. */
+    private suspend fun <T> timed(block: suspend () -> T): T {
+        val timerData = BotRepository.requestTimer.start("openai_webhook")
+        try {
+            return block()
+        } catch (t: Throwable) {
+            BotRepository.requestTimer.throwable(t, timerData)
+            throw t
+        } finally {
+            BotRepository.requestTimer.end(timerData)
         }
     }
 
@@ -176,7 +191,7 @@ class OpenAIConnector internal constructor(
         responder: OpenAIResponder,
         detached: Boolean = false,
     ) {
-        // detached, the request ends before the processing of the bot: the callback measures it instead
+        // detached, the request ends before the processing of the bot: the route measures it instead (timed)
         val timerData = if (detached) null else BotRepository.requestTimer.start("openai_webhook")
         try {
             logger.debug { "Open AI request input : $body" }

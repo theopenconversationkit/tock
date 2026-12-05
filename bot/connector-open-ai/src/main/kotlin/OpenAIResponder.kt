@@ -25,6 +25,9 @@ import ai.tock.shared.vertx.setupSSE
 import io.vertx.core.Future
 import io.vertx.core.http.HttpHeaders
 import io.vertx.ext.web.RoutingContext
+import mu.KotlinLogging
+
+private val logger = KotlinLogging.logger {}
 
 /** The end of the server-sent events of a chat completion. */
 private const val DONE = "data: [DONE]\n\n"
@@ -78,6 +81,7 @@ internal class HttpOpenAIResponder(
     }
 
     override fun fail(throwable: Throwable) {
+        logger.error(throwable) { "chat completion failed" }
         response.fail(throwable)
     }
 }
