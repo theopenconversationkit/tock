@@ -54,6 +54,9 @@ internal class WebConnectorCallback(
     /** Whether the JSON response is sent, or the request failed: the request is answered once. */
     private val answered = AtomicBoolean(false)
 
+    /** Whether a server-sent event of a streamed response is sent: the stream is then open. */
+    private val streamStarted = AtomicBoolean(false)
+
     fun addAction(action: Action) {
         actions.add(action)
     }
@@ -87,6 +90,7 @@ internal class WebConnectorCallback(
     }
 
     fun sendStreamedResponse(action: Action) {
+        streamStarted.set(true)
         responder?.sse(webMapper.writeValueAsString(createResponse(listOf(action))))
     }
 
@@ -106,6 +110,9 @@ internal class WebConnectorCallback(
         throwable: Throwable,
     ) {
         super.exceptionThrown(event, throwable)
+        // a started stream has already sent the error message of the bot: it stays open, as on master, rather than
+        // being aborted after it
+        if (streamStarted.get()) return
         if (answered.compareAndSet(false, true)) {
             WebRequestInfosByEvent.invalidate(eventId)
             responder?.fail(throwable)
