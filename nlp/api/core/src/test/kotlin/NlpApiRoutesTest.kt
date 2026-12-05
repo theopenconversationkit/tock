@@ -133,6 +133,8 @@ class NlpApiRoutesTest {
         every { parser.parse(any()) } returns mockk(relaxed = true)
 
         assertEquals(401, protectedPost("/parse", query(), null).status)
+        // an unreadable body does not hide the 401 of an unauthenticated caller
+        assertEquals(401, runBlocking { protectedRoutes.handle(HttpRequest(HttpMethod.POST, "/rest/nlp/parse", body = "{".toByteArray())) }.status)
         assertEquals(401, protectedPost("/parse", query(), "other").status)
         assertEquals(200, protectedPost("/parse", query(), "ns").status)
 

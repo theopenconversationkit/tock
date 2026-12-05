@@ -67,6 +67,11 @@ object NlpApiRoutes {
         private val protected: Boolean,
         private val namespace: String?,
     ) {
+        /** Answers 401 to a caller without namespace, before its request is read. */
+        fun authenticate() {
+            if (protected && namespace == null) unauthorized()
+        }
+
         fun authorize(requested: String?) {
             if (protected && (namespace == null || namespace != requested)) unauthorized()
         }
@@ -107,7 +112,12 @@ object NlpApiRoutes {
         fun <I : Any> json(
             type: Class<I>,
             handler: Caller.(I) -> Any?,
-        ): HttpHandler = jsonWithoutBody(caller) { request -> handler(mapper.readValue(request.body, type)) }
+        ): HttpHandler =
+            jsonWithoutBody(caller) { request ->
+                // an unauthenticated caller gets 401 rather than the 500 of an unreadable body
+                authenticate()
+                handler(mapper.readValue(request.body, type))
+            }
 
         return HttpRoutes {
             post(
