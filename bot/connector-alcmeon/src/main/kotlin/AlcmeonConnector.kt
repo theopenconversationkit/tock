@@ -38,18 +38,23 @@ import ai.tock.bot.engine.event.Event
 import ai.tock.bot.engine.user.PlayerId
 import ai.tock.bot.engine.user.PlayerType
 import ai.tock.shared.Executor
+import ai.tock.shared.http.DeferredHttpResponse
 import ai.tock.shared.http.HttpResponse
 import ai.tock.shared.http.HttpRoutes
 import ai.tock.shared.injector
 import ai.tock.shared.jackson.mapper
+import ai.tock.shared.longProperty
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.github.salomonbrys.kodein.instance
 import io.vertx.core.Handler
 import io.vertx.ext.web.RoutingContext
-import kotlinx.coroutines.CompletableDeferred
 import mu.KotlinLogging
+import java.time.Duration
 import ai.tock.bot.connector.messenger.nlpQuickReply as messengerNlpQuickReply
 import ai.tock.bot.connector.whatsapp.nlpQuickReply as whatsappNlpQuickReply
+
+/** How long a server independent route waits for the bot to answer before a 504. */
+private val responseTimeout: Duration = Duration.ofSeconds(longProperty("tock_alcmeon_response_timeout_seconds", 300))
 
 class AlcmeonConnector private constructor(
     internal val connectorId: String,
@@ -100,7 +105,7 @@ class AlcmeonConnector private constructor(
                     if (!verifier.verify(request.normalizedPath, request.bodyAsString, request.header("X-Alcmeon-Webhook-Signature"))) {
                         return@post HttpResponse(403, body = "Invalid Alcmeon webhook signature".toByteArray())
                     }
-                    val response = CompletableDeferred<HttpResponse>()
+                    val response = DeferredHttpResponse()
                     val handled =
                         handleMessage(request.bodyAsString, controller) { backend ->
                             AlcmeonHttpConnectorCallback(connectorId, backend) { json ->
@@ -108,7 +113,7 @@ class AlcmeonConnector private constructor(
                             }
                         }
                     // the former handler did not answer a message it could not read: the sender timed out
-                    if (handled) response.await() else HttpResponse.status(400)
+                    if (handled) response.await(responseTimeout) else HttpResponse.status(400)
                 }
             }
         }
