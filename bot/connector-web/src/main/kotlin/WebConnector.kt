@@ -185,8 +185,10 @@ class WebConnector internal constructor(
                             } else {
                                 val response = DeferredHttpResponse()
                                 ServerSentEvents.start(response, keepAlive = true)
-                                handleRequest(controller, WebRequestInfos.of(request), body, DialogContext.EMPTY, HttpWebResponder(response), detached = true)
-                                response.await(responseTimeout)
+                                timed {
+                                    handleRequest(controller, WebRequestInfos.of(request), body, DialogContext.EMPTY, HttpWebResponder(response), detached = true)
+                                    response.await(responseTimeout)
+                                }
                             }
                         }
                     }
@@ -211,10 +213,27 @@ class WebConnector internal constructor(
                             json.put("userId", userId).toString()
                         } ?: request.bodyAsString
                     val response = DeferredHttpResponse()
-                    handleRequest(controller, WebRequestInfos.of(request), body, transientContext, HttpWebResponder(response), detached = true)
-                    authentication.setCookies.fold(response.await(responseTimeout)) { answer, cookie -> answer.withHeader("Set-Cookie", cookie) }
+                    val answer =
+                        timed {
+                            handleRequest(controller, WebRequestInfos.of(request), body, transientContext, HttpWebResponder(response), detached = true)
+                            response.await(responseTimeout)
+                        }
+                    authentication.setCookies.fold(answer) { answered, cookie -> answered.withHeader("Set-Cookie", cookie) }
                 }
             }
+        }
+    }
+
+    /** Measures [block] as `web_webhook`: a route of the server measures its request until it is answered or streamed. */
+    private suspend fun <T> timed(block: suspend () -> T): T {
+        val timerData = BotRepository.requestTimer.start("web_webhook")
+        try {
+            return block()
+        } catch (t: Throwable) {
+            BotRepository.requestTimer.throwable(t, timerData)
+            throw t
+        } finally {
+            BotRepository.requestTimer.end(timerData)
         }
     }
 
@@ -235,7 +254,7 @@ class WebConnector internal constructor(
         responder: WebResponder,
         detached: Boolean = false,
     ) {
-        // detached, the request ends before the processing of the bot: the callback measures it instead
+        // detached, the request ends before the processing of the bot: the route measures it instead (timed)
         val timerData = if (detached) null else BotRepository.requestTimer.start("web_webhook")
         try {
             logger.debug { "Web request input : $body" }
