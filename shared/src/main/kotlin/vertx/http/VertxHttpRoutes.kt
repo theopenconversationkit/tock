@@ -27,6 +27,7 @@ import io.vertx.kotlin.coroutines.coAwait
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import mu.KotlinLogging
 import ai.tock.shared.http.HttpMethod as TockHttpMethod
@@ -55,10 +56,11 @@ fun Router.install(
                 scope.launch(start = CoroutineStart.LAZY) {
                     try {
                         context.sendStreamed(route.handler(context.toHttpRequest()))
-                    } catch (e: CancellationException) {
-                        // the client has gone, or the scope is cancelled: there is nobody to answer
-                        throw e
                     } catch (t: Throwable) {
+                        // the client has gone, or the scope is cancelled: there is nobody to answer. A timeout or a
+                        // cancelled future also throws a CancellationException while this coroutine is still active:
+                        // it is answered as any other failure
+                        if (t is CancellationException && !isActive) throw t
                         if (context.response().headWritten()) {
                             // a failed stream: sendStreamed has already aborted the response
                             logger.error(t) { "streamed response failed" }
