@@ -42,8 +42,18 @@ data class QueuedRequest(
     val deduplicationKey: String,
     val rawQuery: String? = null,
 ) {
-    /** The request to replay. */
-    fun toHttpRequest(): HttpRequest = HttpRequest(method, path, headers, queryParameters, body = Base64.getDecoder().decode(body), remoteAddress = remoteAddress, rawQuery = rawQuery)
+    /** The request to replay: nobody reads its response, whose stream is drained to its end. */
+    fun toHttpRequest(): HttpRequest =
+        HttpRequest(
+            method,
+            path,
+            headers,
+            queryParameters,
+            body = Base64.getDecoder().decode(body),
+            remoteAddress = remoteAddress,
+            rawQuery = rawQuery,
+            bufferedResponse = true,
+        )
 
     /** The JSON sent in the queue. */
     fun toJson(): String = mapper.writeValueAsString(this)

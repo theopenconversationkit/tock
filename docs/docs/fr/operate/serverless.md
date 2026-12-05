@@ -155,8 +155,10 @@ dépendances Vert.x : WhatsApp Cloud, Messenger, WhatsApp, Slack, Google Chat, T
 REST, web et API OpenAI.
 
 * **Web et API OpenAI.** Leurs réponses sont du JSON, ou des server-sent events pour les réponses en streaming
-  (`tock_web_direct_sse` pour le connecteur web, `"stream": true` pour une chat completion). Les événements arrivent
-  au client au fil de l'eau avec Cloud Run ; une réponse AWS Lambda mise en tampon les envoie tous à sa fin.
+  (`"streamedResponse": true` ou `tock_web_direct_sse` pour le connecteur web, `"stream": true` pour une chat
+  completion). Les événements arrivent au client au fil de l'eau avec Cloud Run. Une réponse AWS Lambda mise en tampon
+  les envoie tous à sa fin, une fois que le bot a répondu ; les server-sent events directs du connecteur web
+  (`tock_web_direct_sse`), qui ne finiraient jamais, y répondent `501`.
 * **Sécurité web.** Les utilisateurs sont authentifiés par une `HttpWebSecurity`, choisie par le
   `web_security_mode` du connecteur : `PASSTHROUGH`, `COOKIES` et `COOKIES_ENCRYPTED` sont fournies, avec les cookies
   des handlers Vert.x. Un projet qui lie son propre `WebSecurityHandler` Vert.x (un mode `JWT`...) garde les routes
