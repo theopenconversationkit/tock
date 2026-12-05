@@ -12,12 +12,32 @@ La liste complète des changements (pull requests, contributeurs) est disponible
 Les versions de Tock suivent le schéma `AA.M.correctif` : `26.3.x` est la ligne de versions démarrée en mars 2026.
 Les artefacts sont publiés sur [Maven Central](https://central.sonatype.com/namespace/ai.tock) sous le groupe `ai.tock`.
 
-## 26.9.2 (non publiée)
+## 26.9.2 (2026-11-30)
 
+* _Tock Studio_ :
+    * Écran de test : option pour enregistrer les phrases dans l'_Inbox_
+    * Graphiques d'analytics : option « tout sélectionner » dans le sélecteur de séries
+    * Réglages RAG : l'index est choisi parmi les index existants de la base vectorielle
+    * Connexion OIDC : scopes configurables ; les utilisateurs Keycloak n'ont plus que les rôles listés dans leur jeton
+    * Corrections : sélection lors de l'annotation d'une entité, phrase de l'_Inbox_ enregistrée pendant
+      l'enregistrement de l'intention créée à partir d'elle
+* Moteur de bot : l'utilisateur peut recommencer une conversation ; une étape qui a des enfants bascule vers son
+  intention cible
+* Compilateur Kotlin : les stories sont compilées avec le point d'entrée K2 (`K2JVMCompiler`)
 * NLP : la relecture de `CustomValueWrapper` est corrigée ; seules les classes déclarées avec
-  `ValueResolverRepository.registerCustomValueType` sont lues, les autres valeurs sont ignorées
+  `ValueResolverRepository.registerCustomValueType` sont lues, les autres valeurs sont ignorées. Un modèle est
+  rechargé dans sa dernière version après une construction
+* Gen AI : métadonnées des chunks et des index, chunks trop longs tronqués avant la génération
 * Mongo : le mapping passe à Jackson 3 (kmongo-dsl), le reste de Tock reste en Jackson 2 ; une extension qui fournit
   un module Jackson 2 via `JacksonModuleServiceLoader` doit désormais implémenter `Jackson2ModuleServiceLoader`
+* Connecteurs :
+    * iAdvize : le jeton secret et la signature attendue ne sont plus journalisés quand une signature est invalide
+    * WhatsApp Cloud : chaque connecteur sert la création de templates sous `<path>/create_template` ;
+      `/create_template` est déprécié
+    * Slack : les valeurs d'un webhook sortant qui contiennent un `&` ou un `=` encodé sont conservées entières
+* i18n : les libellés avec des arguments non numériques, comme `{tenant_name}`, ne font plus échouer la traduction
+
+Voir les [notes de version](https://github.com/theopenconversationkit/tock/releases/tag/tock-26.9.2).
 
 ## 26.9.1 (2026-11-02)
 
