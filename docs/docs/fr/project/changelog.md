@@ -12,6 +12,11 @@ La liste complète des changements (pull requests, contributeurs) est disponible
 Les versions de Tock suivent le schéma `AA.M.correctif` : `26.3.x` est la ligne de versions démarrée en mars 2026.
 Les artefacts sont publiés sur [Maven Central](https://central.sonatype.com/namespace/ai.tock) sous le groupe `ai.tock`.
 
+## 26.9.3 (non publiée)
+
+* Connecteurs : les callbacks d'Alcmeon et d'iAdvize changent, et les routes des connecteurs répondent 504 après un
+  délai configurable (voir [Mise à jour](../operate/upgrade.md#2693))
+
 ## 26.9.2 (non publiée)
 
 * NLP : la relecture de `CustomValueWrapper` est corrigée ; seules les classes déclarées avec
