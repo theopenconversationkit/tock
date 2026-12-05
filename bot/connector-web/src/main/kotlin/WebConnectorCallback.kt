@@ -92,6 +92,7 @@ internal class WebConnectorCallback(
     fun sendStreamedResponse(action: Action) {
         streamStarted.set(true)
         responder?.sse(webMapper.writeValueAsString(createResponse(listOf(action))))
+        if (action.metadata.lastAnswer) responder?.endOfAnswer()
     }
 
     override fun eventSkipped(event: Event) {
@@ -102,7 +103,7 @@ internal class WebConnectorCallback(
     override fun eventAnswered(event: Event) {
         super.eventAnswered(event)
         // a streamed response is made of events: there is no JSON response to send
-        if (!streamedResponse) sendResponse()
+        if (streamedResponse) responder?.endOfAnswer() else sendResponse()
     }
 
     override fun exceptionThrown(
@@ -112,7 +113,10 @@ internal class WebConnectorCallback(
         super.exceptionThrown(event, throwable)
         // a started stream has already sent the error message of the bot: it stays open, as on master, rather than
         // being aborted after it
-        if (streamStarted.get()) return
+        if (streamStarted.get()) {
+            responder?.endOfAnswer()
+            return
+        }
         if (answered.compareAndSet(false, true)) {
             WebRequestInfosByEvent.invalidate(eventId)
             responder?.fail(throwable)
