@@ -52,12 +52,14 @@ internal class VertxBotServer(
     override fun registerConnectorRoutes(
         serviceIdentifier: String,
         routes: HttpRoutes,
+        vertxRoutes: (CoroutineRouterSupport.(Router) -> Unit)?,
     ): ServiceRegistration =
         verticle.registerServices(serviceIdentifier) { router ->
             // healthcheck
             router.get("$serviceIdentifier/healthcheck").handler {
                 it.response().end()
             }
+            vertxRoutes?.invoke(this, router)
             router.install(routes, verticle)
         }
 

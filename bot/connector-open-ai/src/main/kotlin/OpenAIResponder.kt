@@ -126,5 +126,7 @@ internal sealed interface OpenAIConnectorSecurity {
 
     class Http(
         val security: ai.tock.shared.security.auth.spi.HttpWebSecurity,
+        /** The mode of the security: on Vert.x, its handler secures the routes a project adds under the path. */
+        val mode: ai.tock.shared.security.auth.spi.WebSecurityMode? = null,
     ) : OpenAIConnectorSecurity
 }

@@ -29,11 +29,13 @@ import ai.tock.shared.security.auth.spi.WebSecurityMode
 import ai.tock.shared.vertx.WebSecurityCookiesHandler
 import ai.tock.shared.vertx.WebSecurityEncryptedCookiesHandler
 import ai.tock.shared.vertx.WebSecurityPassthroughHandler
-import ai.tock.shared.vertx.http.install
 import ai.tock.shared.vertx.setupSSE
 import io.vertx.core.http.HttpMethod
 import io.vertx.core.json.JsonObject
+import io.vertx.ext.web.Router
+import io.vertx.ext.web.RoutingContext
 import io.vertx.ext.web.handler.CorsHandler
+import io.vertx.kotlin.coroutines.CoroutineRouterSupport
 import mu.KotlinLogging
 
 /**
@@ -167,34 +169,33 @@ internal object WebVertxServices {
             .allowCredentials(credentials)
 
     /**
-     * Registers the server independent [routes] of [connector] on the Vert.x router, with the former catch-all
-     * route of the connector path: the routes a project adds under this path (with
-     * [ConnectorController.registerServices]) keep the CORS rules and the context keys
-     * ([CONNECTOR_PUBLIC_PATH_CONTEXT_KEY], [CONNECTOR_ID_CONTEXT_KEY]). The preflight requests are answered by
-     * this route, as before; the other requests of the routes of the connector get the CORS rules of [routes].
+     * The former catch-all route of the connector path, installed by a Vert.x server before the server independent
+     * [routes] of [connector]: the routes a project adds under this path (with [ConnectorController.registerServices])
+     * keep the CORS rules and the context keys ([CONNECTOR_PUBLIC_PATH_CONTEXT_KEY], [CONNECTOR_ID_CONTEXT_KEY]).
+     * It answers the preflight requests, as before; the other requests of [routes] get their own CORS rules.
      */
-    fun registerRoutes(
+    fun catchAllRoute(
         connector: WebConnector,
-        controller: ConnectorController,
         routes: HttpRoutes,
         credentials: Boolean,
-    ) {
+    ): CoroutineRouterSupport.(Router) -> Unit {
         val path = connector.path
-        val corsHandler = corsHandler(credentials)
-        controller.coRegisterServices(path) { router ->
+        return { router ->
+            val corsHandler = corsHandler(credentials)
             router
                 .routeWithRegex("${Regex.escape(path)}(/.*)?")
                 .order(-10)
                 .handler { context ->
                     context.put(CONNECTOR_PUBLIC_PATH_CONTEXT_KEY, connector.publicPath)
                     context.put(CONNECTOR_ID_CONTEXT_KEY, connector.connectorId)
-                    val method = context.request().method()
-                    val ownCors =
-                        method != HttpMethod.OPTIONS &&
-                            routes.routes.any { it.method.name == method.name() && it.path == context.normalizedPath() }
-                    if (ownCors) context.next() else corsHandler.handle(context)
+                    if (context.hasOwnCors(routes)) context.next() else corsHandler.handle(context)
                 }
-            router.install(routes, this)
         }
+    }
+
+    /** Whether a route of [routes] answers this request, with its own CORS rules: every request but the preflight ones. */
+    private fun RoutingContext.hasOwnCors(routes: HttpRoutes): Boolean {
+        val method = request().method()
+        return method != HttpMethod.OPTIONS && routes.routes.any { it.method.name == method.name() && it.match(it.method, normalizedPath()) != null }
     }
 }

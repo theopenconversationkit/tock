@@ -98,8 +98,21 @@ class OpenAIConnector internal constructor(
 
     override fun register(controller: ConnectorController) {
         when (security) {
-            is OpenAIConnectorSecurity.Vertx -> OpenAIVertxServices.register(this, controller, security)
-            is OpenAIConnectorSecurity.Http -> controller.registerRoutes(path, routes(controller, security.security))
+            is OpenAIConnectorSecurity.Vertx -> {
+                OpenAIVertxServices.register(this, controller, security)
+            }
+
+            is OpenAIConnectorSecurity.Http -> {
+                val routes = routes(controller, security.security)
+                // on Vert.x, the CORS rules and the security of the routes a project adds under the path, as before
+                val catchAllRoute =
+                    if (vertxAvailable) {
+                        OpenAIVertxServices.catchAllRoute(path, routes, credentials = security.security is HttpWebSecurityCookies, mode = security.mode)
+                    } else {
+                        null
+                    }
+                controller.registerRoutes(path, routes, catchAllRoute)
+            }
         }
     }
 

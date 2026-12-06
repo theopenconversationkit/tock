@@ -149,12 +149,10 @@ class WebConnector internal constructor(
 
             is WebConnectorSecurity.Http -> {
                 val routes = routes(controller, security.security)
-                if (vertxAvailable) {
-                    // the CORS rules and the context keys of the routes a project adds under the path, as before
-                    WebVertxServices.registerRoutes(this, controller, routes, credentials = security.security is HttpWebSecurityCookies)
-                } else {
-                    controller.registerRoutes(path, routes)
-                }
+                // on Vert.x, the CORS rules and the context keys of the routes a project adds under the path, as before
+                val catchAllRoute =
+                    if (vertxAvailable) WebVertxServices.catchAllRoute(this, routes, credentials = security.security is HttpWebSecurityCookies) else null
+                controller.registerRoutes(path, routes, catchAllRoute)
             }
         }
     }

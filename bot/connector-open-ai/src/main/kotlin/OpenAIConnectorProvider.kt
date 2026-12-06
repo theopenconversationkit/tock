@@ -33,7 +33,8 @@ import kotlin.reflect.KClass
 
 private const val WEB_SECURITY_MODE_PARAM = "web_security_mode"
 
-private val vertxAvailable: Boolean =
+/** Whether Vert.x (tock-shared) is there: the bot may run in a Vert.x server. */
+internal val vertxAvailable: Boolean =
     try {
         Class.forName("ai.tock.shared.vertx.WebVerticle")
         true
@@ -53,7 +54,7 @@ internal fun openAIConnectorSecurity(mode: WebSecurityMode): OpenAIConnectorSecu
         injector.provideOrDefault<HttpWebSecurity>(tag = mode.name) {
             HttpWebSecurity.default(mode) ?: error("no HttpWebSecurity bound for the web security mode $mode")
         }
-    return OpenAIConnectorSecurity.Http(security)
+    return OpenAIConnectorSecurity.Http(security, mode)
 }
 
 internal class OpenAIConnectorProvider : ConnectorProvider {

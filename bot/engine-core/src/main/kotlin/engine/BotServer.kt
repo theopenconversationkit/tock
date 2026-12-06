@@ -55,10 +55,12 @@ interface BotServer {
 
     /**
      * Registers the server independent routes of a connector, with a `<serviceIdentifier>/healthcheck` route.
+     * A Vert.x server installs [vertxRoutes] before them; the other servers ignore them.
      */
     fun registerConnectorRoutes(
         serviceIdentifier: String,
         routes: HttpRoutes,
+        vertxRoutes: (CoroutineRouterSupport.(Router) -> Unit)? = null,
     ): ServiceRegistration
 
     /**
