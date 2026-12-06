@@ -17,6 +17,7 @@
 package ai.tock.bot.connector.alcmeon
 
 import org.apache.commons.codec.binary.Hex
+import java.security.MessageDigest
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -33,7 +34,9 @@ class AlcmeonSignatureVerifier(
         path: String,
         body: String,
         signature: String?,
-    ): Boolean = signature == calculateSignature("$path $body")
+    ): Boolean =
+        // compared in constant time, so that the time of the answer does not reveal the expected signature
+        signature != null && MessageDigest.isEqual(signature.toByteArray(), calculateSignature("$path $body").toByteArray())
 
     // a Mac is not thread safe: one by verification
     private fun calculateSignature(payload: String): String = String(Hex().encode(Mac.getInstance("HmacSHA256").apply { init(signingKey) }.doFinal(payload.toByteArray())))
