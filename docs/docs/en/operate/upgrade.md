@@ -31,6 +31,24 @@ no migration script needs to be run, unless stated in the version notes.
 
 ## Version notes
 
+### 26.9.3
+
+**Connector callbacks of Alcmeon and iAdvize.** These connectors now answer through routes that do not depend on
+Vert.x, so a story that reads `connectorData.callback` gets a different object:
+
+* Alcmeon: the callback is an `AlcmeonHttpConnectorCallback`, no longer an `AlcmeonConnectorCallback` (still used
+  by the Vert.x routes). Cast it to the `AlcmeonCallback` interface, which both implement, to read `backend` or to
+  add actions.
+* iAdvize: `IadvizeConnectorCallback.context` (the Vert.x `RoutingContext`) is now nullable, and null on the new
+  routes: use `request` (the `IadvizeRequest`) instead. A bot compiled against an earlier version still starts, but
+  fails at runtime with a `NullPointerException` where it reads `context`: recompile it.
+
+**Response timeouts.** The routes of the Web, OpenAI, Alcmeon, REST and iAdvize connectors no longer wait for the
+bot without limit: past 300 seconds without an answer (or, for a streamed answer, without its first event), they
+answer `504 Gateway Timeout`. Set the timeout with `tock_web_response_timeout_seconds`,
+`tock_openai_response_timeout_seconds`, `tock_alcmeon_response_timeout_seconds`, `tock_rest_response_timeout_seconds`
+and `tock_iadvize_response_timeout_seconds`.
+
 ### 26.9.1
 
 **Removed connectors.** The connectors for Alexa (`connector-alexa`), Google Assistant (`connector-ga`), Twitter

@@ -23,22 +23,27 @@ import ai.tock.bot.engine.event.Event
 import ai.tock.bot.engine.event.MetadataEvent
 import ai.tock.bot.engine.event.hasStreamMetadata
 import ai.tock.shared.booleanProperty
-import ai.tock.shared.vertx.sendSseMessage
 import com.fasterxml.jackson.databind.ObjectMapper
-import io.vertx.core.http.HttpHeaders
-import io.vertx.ext.web.RoutingContext
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 
 private val mergeStreamResponse: Boolean =
     booleanProperty("tock_web_connector_merge_stream_response", true)
 
+/**
+ * The callback of a web request: the answer of the bot is the response of the request, sent once.
+ *
+ * The request is answered even when the bot sends no last answer: an event skipped (the user is locked by a
+ * previous message) or answered without a last answer gets the actions sent so far, maybe none, and an event whose
+ * processing failed gets an error.
+ */
 internal class WebConnectorCallback(
     applicationId: String,
     errorListener: ((Throwable) -> Unit)?,
     val locale: Locale,
-    private val context: RoutingContext?,
+    private val responder: WebResponder?,
     private val actions: MutableList<Action> = CopyOnWriteArrayList(),
     private val metadata: MutableMap<String, String> = ConcurrentHashMap(),
     private val webMapper: ObjectMapper,
@@ -46,6 +51,12 @@ internal class WebConnectorCallback(
     private val messageProcessor: WebMessageProcessor,
     internal val streamedResponse: Boolean,
 ) : ConnectorCallbackBase(applicationId, webConnectorType, errorListener) {
+    /** Whether the JSON response is sent, or the request failed: the request is answered once. */
+    private val answered = AtomicBoolean(false)
+
+    /** Whether a server-sent event of a streamed response is sent: the stream is then open. */
+    private val streamStarted = AtomicBoolean(false)
+
     fun addAction(action: Action) {
         actions.add(action)
     }
@@ -73,21 +84,42 @@ internal class WebConnectorCallback(
     }
 
     fun sendResponse() {
+        if (!answered.compareAndSet(false, true)) return
         WebRequestInfosByEvent.invalidate(eventId)
-        context
-            ?.response()
-            ?.putHeader(HttpHeaders.CONTENT_TYPE, "application/json")
-            ?.end(webMapper.writeValueAsString(createResponse(actions)))
+        responder?.json(webMapper.writeValueAsString(createResponse(actions)))
     }
 
     fun sendStreamedResponse(action: Action) {
-        context
-            ?.response()
-            ?.sendSseMessage(webMapper.writeValueAsString(createResponse(listOf(action))))
+        streamStarted.set(true)
+        responder?.sse(webMapper.writeValueAsString(createResponse(listOf(action))))
+        if (action.metadata.lastAnswer) responder?.endOfAnswer()
     }
 
     override fun eventSkipped(event: Event) {
         super.eventSkipped(event)
         sendResponse()
+    }
+
+    override fun eventAnswered(event: Event) {
+        super.eventAnswered(event)
+        // a streamed response is made of events: there is no JSON response to send
+        if (streamedResponse) responder?.endOfAnswer() else sendResponse()
+    }
+
+    override fun exceptionThrown(
+        event: Event,
+        throwable: Throwable,
+    ) {
+        super.exceptionThrown(event, throwable)
+        // a started stream has already sent the error message of the bot: it stays open, as on master, rather than
+        // being aborted after it
+        if (streamStarted.get()) {
+            responder?.endOfAnswer()
+            return
+        }
+        if (answered.compareAndSet(false, true)) {
+            WebRequestInfosByEvent.invalidate(eventId)
+            responder?.fail(throwable)
+        }
     }
 }
