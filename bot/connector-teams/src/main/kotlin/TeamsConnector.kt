@@ -58,6 +58,7 @@ import com.fasterxml.jackson.module.kotlin.readValue
 import com.github.salomonbrys.kodein.instance
 import com.microsoft.bot.schema.Activity
 import com.microsoft.bot.schema.ActivityTypes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mu.KotlinLogging
@@ -149,6 +150,9 @@ internal class TeamsConnector(
                             logger.logError(e.message ?: "error", requestTimerData)
                         } catch (e: NoMessageException) {
                             logger.warn(e)
+                        } catch (e: CancellationException) {
+                            // the request is cancelled (the client has gone): not an error of the webhook
+                            throw e
                         } catch (e: Throwable) {
                             response = HttpResponse.text("Internal Server Error", 500)
                             logger.logError(e, requestTimerData)
