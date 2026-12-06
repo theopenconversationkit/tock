@@ -12,12 +12,30 @@ The complete list of changes (pull requests, contributors) is available in the
 Tock versions follow the `YY.M.patch` scheme: `26.3.x` is the release line started in March 2026.
 Artifacts are published on [Maven Central](https://central.sonatype.com/namespace/ai.tock) under the `ai.tock` group.
 
-## 26.9.2 (unreleased)
+## 26.9.2 (2026-11-30)
 
+* _Tock Studio_:
+    * Test screen: option to save the sentences in the _Inbox_
+    * Analytics charts: "select all" option in the series selector
+    * RAG settings: the index is chosen among the existing vector store indexes
+    * OIDC login: configurable scopes; Keycloak users only get the roles listed in their token
+    * Fixes: entity annotation selection, _Inbox_ sentence saved while the intent created from it is being saved
+* Bot engine: the user can restart a conversation; a step with children switches to its target intent
+* Kotlin compiler: the stories are compiled with the K2 entry point (`K2JVMCompiler`)
 * NLP: reading a `CustomValueWrapper` is fixed; only the classes registered with
-  `ValueResolverRepository.registerCustomValueType` are read, the other values are ignored
+  `ValueResolverRepository.registerCustomValueType` are read, the other values are ignored. A model is reloaded at
+  its last version after a build
+* Gen AI: chunk and index metadata, oversized chunks truncated before the generation
 * Mongo: the mapping moves to Jackson 3 (kmongo-dsl), the rest of Tock stays on Jackson 2; an extension that provides
   a Jackson 2 module with `JacksonModuleServiceLoader` must now implement `Jackson2ModuleServiceLoader`
+* Connectors:
+    * iAdvize: the secret token and the expected signature are no longer logged when a signature is invalid
+    * WhatsApp Cloud: each connector serves the template creation under `<path>/create_template`;
+      `/create_template` is deprecated
+    * Slack: the values of an outgoing webhook that contain encoded `&` or `=` are kept whole
+* i18n: the labels with non-numeric arguments, such as `{tenant_name}`, no longer fail
+
+See the [release notes](https://github.com/theopenconversationkit/tock/releases/tag/tock-26.9.2).
 
 ## 26.9.1 (2026-11-02)
 
