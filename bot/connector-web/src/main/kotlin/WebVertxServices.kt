@@ -20,6 +20,7 @@ import ai.tock.bot.connector.web.WebConnector.Companion.CONNECTOR_ID_CONTEXT_KEY
 import ai.tock.bot.connector.web.WebConnector.Companion.CONNECTOR_PUBLIC_PATH_CONTEXT_KEY
 import ai.tock.bot.definition.DialogContext
 import ai.tock.bot.engine.ConnectorController
+import ai.tock.shared.http.HttpRoutes
 import ai.tock.shared.injector
 import ai.tock.shared.provide
 import ai.tock.shared.security.auth.spi.TOCK_USER_ID
@@ -28,6 +29,7 @@ import ai.tock.shared.security.auth.spi.WebSecurityMode
 import ai.tock.shared.vertx.WebSecurityCookiesHandler
 import ai.tock.shared.vertx.WebSecurityEncryptedCookiesHandler
 import ai.tock.shared.vertx.WebSecurityPassthroughHandler
+import ai.tock.shared.vertx.http.install
 import ai.tock.shared.vertx.setupSSE
 import io.vertx.core.http.HttpMethod
 import io.vertx.core.json.JsonObject
@@ -89,23 +91,7 @@ internal object WebVertxServices {
                 logger.warn { "CORS config is allowing any website, requests are susceptible to CSRF!! Please set ${WebConnector.CORS_PATTERN_PROPERTY} to match only the domains you trust." }
             }
 
-            val corsHandler =
-                CorsHandler
-                    .create()
-                    .addOriginWithRegex(WebConnector.corsPattern)
-                    .allowedMethod(HttpMethod.POST)
-                    .run {
-                        if (WebConnector.sseEnabled || WebConnector.directSseEnabled) allowedMethod(HttpMethod.GET) else this
-                    }.allowedHeader("Access-Control-Allow-Origin")
-                    .allowedHeader("Content-Type")
-                    .allowedHeader("X-Requested-With")
-                    .apply {
-                        webConnectorExtraHeaders.forEach {
-                            this.allowedHeader(it)
-                        }
-                    }
-                    // browsers do not send or save cookies unless credentials are allowed
-                    .allowCredentials(webSecurityHandler is WebSecurityCookiesHandler)
+            val corsHandler = corsHandler(credentials = webSecurityHandler is WebSecurityCookiesHandler)
 
             router
                 .routeWithRegex("${Regex.escape(path)}(/.*)?")
@@ -158,6 +144,57 @@ internal object WebVertxServices {
                     // Handle the request
                     connector.handleRequest(controller, WebRequestInfos(context.request()), checkNotNull(body), transientContext, VertxWebResponder(context))
                 }
+        }
+    }
+
+    /** The CORS rules of the Vert.x routes; [credentials] when the security sets cookies. */
+    private fun corsHandler(credentials: Boolean): CorsHandler =
+        CorsHandler
+            .create()
+            .addOriginWithRegex(WebConnector.corsPattern)
+            .allowedMethod(HttpMethod.POST)
+            .run {
+                if (WebConnector.sseEnabled || WebConnector.directSseEnabled) allowedMethod(HttpMethod.GET) else this
+            }.allowedHeader("Access-Control-Allow-Origin")
+            .allowedHeader("Content-Type")
+            .allowedHeader("X-Requested-With")
+            .apply {
+                webConnectorExtraHeaders.forEach {
+                    this.allowedHeader(it)
+                }
+            }
+            // browsers do not send or save cookies unless credentials are allowed
+            .allowCredentials(credentials)
+
+    /**
+     * Registers the server independent [routes] of [connector] on the Vert.x router, with the former catch-all
+     * route of the connector path: the routes a project adds under this path (with
+     * [ConnectorController.registerServices]) keep the CORS rules and the context keys
+     * ([CONNECTOR_PUBLIC_PATH_CONTEXT_KEY], [CONNECTOR_ID_CONTEXT_KEY]). The preflight requests are answered by
+     * this route, as before; the other requests of the routes of the connector get the CORS rules of [routes].
+     */
+    fun registerRoutes(
+        connector: WebConnector,
+        controller: ConnectorController,
+        routes: HttpRoutes,
+        credentials: Boolean,
+    ) {
+        val path = connector.path
+        val corsHandler = corsHandler(credentials)
+        controller.coRegisterServices(path) { router ->
+            router
+                .routeWithRegex("${Regex.escape(path)}(/.*)?")
+                .order(-10)
+                .handler { context ->
+                    context.put(CONNECTOR_PUBLIC_PATH_CONTEXT_KEY, connector.publicPath)
+                    context.put(CONNECTOR_ID_CONTEXT_KEY, connector.connectorId)
+                    val method = context.request().method()
+                    val ownCors =
+                        method != HttpMethod.OPTIONS &&
+                            routes.routes.any { it.method.name == method.name() && it.path == context.normalizedPath() }
+                    if (ownCors) context.next() else corsHandler.handle(context)
+                }
+            router.install(routes, this)
         }
     }
 }
