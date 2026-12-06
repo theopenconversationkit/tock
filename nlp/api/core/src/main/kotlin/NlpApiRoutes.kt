@@ -19,7 +19,9 @@ package ai.tock.nlp.api
 import ai.tock.nlp.front.service.UnknownApplicationException
 import ai.tock.nlp.front.shared.ApplicationConfiguration
 import ai.tock.nlp.front.shared.ApplicationMonitor
+import ai.tock.nlp.front.shared.ApplicationRuntimeConfiguration
 import ai.tock.nlp.front.shared.Parser
+import ai.tock.nlp.front.shared.asRuntimeConfiguration
 import ai.tock.nlp.front.shared.codec.CreateApplicationQuery
 import ai.tock.nlp.front.shared.config.ApplicationDefinition
 import ai.tock.nlp.front.shared.evaluation.EntityEvaluationQuery
@@ -79,8 +81,9 @@ object NlpApiRoutes {
     }
 
     /**
-     * The routes, under [rootPath] (`tock_nlp_root`, `/rest/nlp` by default), protected by [security]: there is
-     * no default, so that a runtime does not expose the NLP API without authentication by mistake.
+     * The routes, under [rootPath] (`tock_nlp_root`, `/rest/nlp` by default), on the complete configuration of a
+     * process that also runs the admin, protected by [security]: there is no default, so that a runtime does not
+     * expose the NLP API without authentication by mistake.
      *
      * @throws IllegalStateException if [security] is [NlpApiSecurity.Unprotected] while
      * `nlpverticle_tock_nlp_protect_path` is set
@@ -91,23 +94,43 @@ object NlpApiRoutes {
         configuration: ApplicationConfiguration,
         monitor: ApplicationMonitor,
         security: NlpApiSecurity,
-    ): HttpRoutes {
+    ): HttpRoutes = routes(rootPath, parser, configuration.asRuntimeConfiguration(), { configuration.save(it) }, monitor, caller(security))
+
+    /**
+     * The routes, under [rootPath], on the runtime part of the configuration (a serverless process), protected by
+     * [security].
+     *
+     * Without [createApplication], the applications are created in the admin only, and `application/create`
+     * answers 501. Without [monitor], `logs/count` answers 501: the logs are searched in the admin.
+     *
+     * @throws IllegalStateException if [security] is [NlpApiSecurity.Unprotected] while
+     * `nlpverticle_tock_nlp_protect_path` is set
+     */
+    fun routes(
+        rootPath: String,
+        parser: Parser,
+        configuration: ApplicationRuntimeConfiguration,
+        security: NlpApiSecurity,
+        createApplication: ((ApplicationDefinition) -> ApplicationDefinition)? = null,
+        monitor: ApplicationMonitor? = null,
+    ): HttpRoutes = routes(rootPath, parser, configuration, createApplication, monitor, caller(security))
+
+    private fun caller(security: NlpApiSecurity): suspend (HttpRequest) -> Caller {
         check(security !is NlpApiSecurity.Unprotected || !booleanProperty("nlpverticle_tock_nlp_protect_path", false)) {
             "nlpverticle_tock_nlp_protect_path is set: the NLP API routes need an NlpApiSecurity.Namespace"
         }
-        val caller: suspend (HttpRequest) -> Caller =
-            when (security) {
-                NlpApiSecurity.Unprotected -> { _ -> Caller(false, null) }
-                is NlpApiSecurity.Namespace -> { request -> Caller(true, security.namespace(request)) }
-            }
-        return routes(rootPath, parser, configuration, monitor, caller)
+        return when (security) {
+            NlpApiSecurity.Unprotected -> { _ -> Caller(false, null) }
+            is NlpApiSecurity.Namespace -> { request -> Caller(true, security.namespace(request)) }
+        }
     }
 
     private fun routes(
         rootPath: String,
         parser: Parser,
-        configuration: ApplicationConfiguration,
-        monitor: ApplicationMonitor,
+        configuration: ApplicationRuntimeConfiguration,
+        createApplication: ((ApplicationDefinition) -> ApplicationDefinition)?,
+        monitor: ApplicationMonitor?,
         caller: suspend (HttpRequest) -> Caller,
     ): HttpRoutes {
         fun <I : Any> json(
@@ -185,8 +208,11 @@ object NlpApiRoutes {
                 "$rootPath/application/create",
                 json(CreateApplicationQuery::class.java) { query ->
                     authorize(query.namespace)
+                    if (createApplication == null) {
+                        throw ClientException(501, "the applications are created in the admin")
+                    }
                     if (configuration.getApplicationByNamespaceAndName(query.namespace, query.name) == null) {
-                        configuration.save(
+                        createApplication(
                             ApplicationDefinition(
                                 query.name,
                                 query.label ?: query.name,
@@ -204,6 +230,9 @@ object NlpApiRoutes {
                 "$rootPath/logs/count",
                 json(ParseRequestLogCountQueryModel::class.java) { query ->
                     authorize(query.namespace)
+                    if (monitor == null) {
+                        throw ClientException(501, "the logs are searched in the admin")
+                    }
                     try {
                         val app = configuration.getApplicationByNamespaceAndName(query.namespace, query.applicationName)
                         if (app == null) {
