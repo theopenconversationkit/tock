@@ -34,7 +34,8 @@ import kotlin.reflect.KClass
 private const val WEB_SECURITY_MODE_PARAM = "web_security_mode"
 private const val PUBLIC_PATH_PARAM = "public_path"
 
-private val vertxAvailable: Boolean =
+/** Whether Vert.x (tock-shared) is there: the bot runs in a Vert.x server. */
+internal val vertxAvailable: Boolean =
     try {
         Class.forName("ai.tock.shared.vertx.WebVerticle")
         true
