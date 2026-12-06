@@ -4177,10 +4177,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#2692-unreleased" class="md-nav__link">
+  <a href="#2692-2026-11-30" class="md-nav__link">
     <span class="md-ellipsis">
       
-        26.9.2 (unreleased)
+        26.9.2 (2026-11-30)
       
     </span>
   </a>
@@ -4318,10 +4318,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#2692-unreleased" class="md-nav__link">
+  <a href="#2692-2026-11-30" class="md-nav__link">
     <span class="md-ellipsis">
       
-        26.9.2 (unreleased)
+        26.9.2 (2026-11-30)
       
     </span>
   </a>
@@ -4495,13 +4495,34 @@ The complete list of changes (pull requests, contributors) is available in the
 <a href="https://github.com/theopenconversationkit/tock/releases">GitHub releases</a>.</p>
 <p>Tock versions follow the <code>YY.M.patch</code> scheme: <code>26.3.x</code> is the release line started in March 2026.
 Artifacts are published on <a href="https://central.sonatype.com/namespace/ai.tock">Maven Central</a> under the <code>ai.tock</code> group.</p>
-<h2 id="2692-unreleased">26.9.2 (unreleased)</h2>
+<h2 id="2692-2026-11-30">26.9.2 (2026-11-30)</h2>
 <ul>
+<li><em>Tock Studio</em>:<ul>
+<li>Test screen: option to save the sentences in the <em>Inbox</em></li>
+<li>Analytics charts: "select all" option in the series selector</li>
+<li>RAG settings: the index is chosen among the existing vector store indexes</li>
+<li>OIDC login: configurable scopes; Keycloak users only get the roles listed in their token</li>
+<li>Fixes: entity annotation selection, <em>Inbox</em> sentence saved while the intent created from it is being saved</li>
+</ul>
+</li>
+<li>Bot engine: the user can restart a conversation; a step with children switches to its target intent</li>
+<li>Kotlin compiler: the stories are compiled with the K2 entry point (<code>K2JVMCompiler</code>)</li>
 <li>NLP: reading a <code>CustomValueWrapper</code> is fixed; only the classes registered with
-  <code>ValueResolverRepository.registerCustomValueType</code> are read, the other values are ignored</li>
+  <code>ValueResolverRepository.registerCustomValueType</code> are read, the other values are ignored. A model is reloaded at
+  its last version after a build</li>
+<li>Gen AI: chunk and index metadata, oversized chunks truncated before the generation</li>
 <li>Mongo: the mapping moves to Jackson 3 (kmongo-dsl), the rest of Tock stays on Jackson 2; an extension that provides
   a Jackson 2 module with <code>JacksonModuleServiceLoader</code> must now implement <code>Jackson2ModuleServiceLoader</code></li>
+<li>Connectors:<ul>
+<li>iAdvize: the secret token and the expected signature are no longer logged when a signature is invalid</li>
+<li>WhatsApp Cloud: each connector serves the template creation under <code>&lt;path&gt;/create_template</code>;
+  <code>/create_template</code> is deprecated</li>
+<li>Slack: the values of an outgoing webhook that contain encoded <code>&amp;</code> or <code>=</code> are kept whole</li>
 </ul>
+</li>
+<li>i18n: the labels with non-numeric arguments, such as <code>{tenant_name}</code>, no longer fail</li>
+</ul>
+<p>See the <a href="https://github.com/theopenconversationkit/tock/releases/tag/tock-26.9.2">release notes</a>.</p>
 <h2 id="2691-2026-11-02">26.9.1 (2026-11-02)</h2>
 <ul>
 <li>Removed connectors: Alexa, Google Assistant, Twitter, Apple Business Chat and Rocket.Chat,
@@ -4882,7 +4903,7 @@ Artifacts are published on <a href="https://central.sonatype.com/namespace/ai.to
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 17, 2026 18:27:10 UTC">November 17, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 6, 2026 09:19:35 UTC">December 6, 2026</span>
   </span>
 
     
