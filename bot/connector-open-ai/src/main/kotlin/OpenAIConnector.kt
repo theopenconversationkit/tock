@@ -120,7 +120,8 @@ class OpenAIConnector internal constructor(
                 // browsers do not send or save cookies unless credentials are allowed
                 allowCredentials = security is HttpWebSecurityCookies,
             )
-        val securityContext = HttpWebSecurityContext(connectorId, path)
+        // no public path, as the former Vert.x routes: the cookies are set without path
+        val securityContext = HttpWebSecurityContext(connectorId, null)
 
         fun HttpRoutes.secured(
             method: HttpMethod,

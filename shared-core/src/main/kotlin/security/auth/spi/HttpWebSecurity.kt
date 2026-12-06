@@ -53,11 +53,12 @@ interface HttpWebSecurity {
 
 /**
  * @property connectorId the connector of the request
- * @property publicPath the public path of the connector: the cookies are stored on it
+ * @property publicPath the public path of the connector: the cookies are stored on it; null to set them without
+ * path, so that the browser stores them on the path of the request (as the OpenAI connector does)
  */
 data class HttpWebSecurityContext(
     val connectorId: String,
-    val publicPath: String,
+    val publicPath: String?,
 )
 
 /**

@@ -33,6 +33,7 @@ import io.mockk.slot
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OpenAIConnectorRoutesTest {
@@ -101,16 +102,13 @@ class OpenAIConnectorRoutesTest {
     }
 
     @Test
-    fun `GIVEN the models route and the cookies security WHEN it is read THEN the model is answered with the cookie`() {
+    fun `GIVEN the models route and the cookies security WHEN it is read THEN the model is answered with the cookie, without path as with Vert_x`() {
         val (response, body) = handle(HttpRequest(HttpMethod.GET, "/openai/models"), cookies = true)
 
         assertTrue(body.contains("tock"), body)
-        assertTrue(
-            response.headers["Set-Cookie"]
-                .orEmpty()
-                .single()
-                .startsWith("tock_user_id="),
-        )
+        val cookie = response.headers["Set-Cookie"].orEmpty().single()
+        assertTrue(cookie.startsWith("tock_user_id="), cookie)
+        assertFalse(cookie.contains("Path="), cookie)
     }
 
     @Test
