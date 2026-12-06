@@ -32,6 +32,7 @@ import ai.tock.shared.http.HttpRequest
 import ai.tock.shared.http.HttpResponse
 import ai.tock.shared.http.HttpRoutes
 import ai.tock.shared.jackson.mapper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mu.KotlinLogging
@@ -246,6 +247,9 @@ object NlpApiRoutes {
                 }
             } catch (e: ClientException) {
                 HttpResponse.json(mapper.writeValueAsString(ErrorMessage(e.message ?: "")), e.status)
+            } catch (e: CancellationException) {
+                // the request is cancelled (the client has gone): not an error of the route
+                throw e
             } catch (e: Exception) {
                 logger.error(e) { "${request.method} ${request.path} failed" }
                 HttpResponse.json(mapper.writeValueAsString(ErrorMessage("Internal Server Error")), 500)
