@@ -26,6 +26,7 @@ import ai.tock.bot.engine.event.Event
 import ai.tock.bot.engine.user.PlayerId
 import ai.tock.bot.engine.user.PlayerType
 import ai.tock.shared.security.web.HttpWebSecurityPassthrough
+import ai.tock.shared.vertx.http.install
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -64,16 +65,15 @@ class WebVertxServicesTest {
             callback.addAction(SendSentence(PlayerId("bot", PlayerType.bot), "web", (event.captured as Action).playerId, "hello"))
             callback.sendResponse()
         }
-        val installer = slot<CoroutineRouterSupport.(Router) -> Unit>()
-        every { controller.coRegisterServices("/web", capture(installer)) } answers {
-            val scope =
-                object : CoroutineRouterSupport {
-                    override val coroutineContext: CoroutineContext = vertx.dispatcher()
-                }
-            installer.captured.invoke(scope, router)
-        }
+        val scope =
+            object : CoroutineRouterSupport {
+                override val coroutineContext: CoroutineContext = vertx.dispatcher()
+            }
         val connector = WebConnector("web", "/web", WebConnectorSecurity.Http(HttpWebSecurityPassthrough), "/public/web")
-        WebVertxServices.registerRoutes(connector, controller, connector.routes(controller, HttpWebSecurityPassthrough), credentials = false)
+        val routes = connector.routes(controller, HttpWebSecurityPassthrough)
+        // as the Vert.x server installs them
+        WebVertxServices.catchAllRoute(connector, routes, credentials = false).invoke(scope, router)
+        router.install(routes, scope)
         // a route of the project under the path of the connector
         router.get("/web/history").handler { context ->
             context.response().end("${context.get<String>(CONNECTOR_ID_CONTEXT_KEY)} ${context.get<String>(CONNECTOR_PUBLIC_PATH_CONTEXT_KEY)}")

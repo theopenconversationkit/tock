@@ -135,11 +135,15 @@ interface ConnectorController {
      *
      * By default, the routes are installed on the Vert.x router of [coRegisterServices], so that a controller
      * written before this method keeps working with Vert.x.
+     *
+     * @param vertxRoutes Vert.x routes installed before [routes] when the server is Vert.x (the former routes of the
+     * connector that projects rely on), ignored by the other servers
      */
     fun registerRoutes(
         serviceIdentifier: String,
         routes: HttpRoutes,
-    ): Unit = VertxRoutesFallback.register(this, serviceIdentifier, routes)
+        vertxRoutes: (CoroutineRouterSupport.(Router) -> Unit)? = null,
+    ): Unit = VertxRoutesFallback.register(this, serviceIdentifier, routes, vertxRoutes)
 
     /**
      * Unregister services when [Connector] is unregistered.

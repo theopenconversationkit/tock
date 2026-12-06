@@ -54,6 +54,7 @@ class TestBotServer(
     override fun registerConnectorRoutes(
         serviceIdentifier: String,
         routes: HttpRoutes,
+        vertxRoutes: (CoroutineRouterSupport.(Router) -> Unit)?,
     ): ServiceRegistration = Registration(serviceIdentifier, routes).also { registrations += it }
 
     override fun unregisterServices(registration: ServiceRegistration) {

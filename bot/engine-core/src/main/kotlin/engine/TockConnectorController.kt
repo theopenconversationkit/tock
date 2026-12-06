@@ -322,9 +322,10 @@ internal class TockConnectorController(
     override fun registerRoutes(
         serviceIdentifier: String,
         routes: HttpRoutes,
+        vertxRoutes: (CoroutineRouterSupport.(Router) -> Unit)?,
     ) {
         server
-            .registerConnectorRoutes(serviceIdentifier, routes)
+            .registerConnectorRoutes(serviceIdentifier, routes, vertxRoutes)
             .also { serviceInstallers.add(it) }
     }
 

@@ -18,6 +18,8 @@ package ai.tock.bot.engine
 
 import ai.tock.shared.http.HttpRoutes
 import ai.tock.shared.vertx.http.install
+import io.vertx.ext.web.Router
+import io.vertx.kotlin.coroutines.CoroutineRouterSupport
 
 /**
  * The default [ConnectorController.registerRoutes], for the controllers that only implement
@@ -29,9 +31,11 @@ internal object VertxRoutesFallback {
         controller: ConnectorController,
         serviceIdentifier: String,
         routes: HttpRoutes,
+        vertxRoutes: (CoroutineRouterSupport.(Router) -> Unit)?,
     ) {
         controller.coRegisterServices(serviceIdentifier) { router ->
             router.get("$serviceIdentifier/healthcheck").handler { it.response().end() }
+            vertxRoutes?.invoke(this, router)
             router.install(routes, this)
         }
     }
