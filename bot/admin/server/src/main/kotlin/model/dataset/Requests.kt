@@ -65,6 +65,14 @@ data class DatasetRunCancelRequest(
     val ignored: Boolean? = null,
 )
 
+data class DatasetRunJudgementCreateRequest(
+    val ignored: Boolean? = null,
+)
+
+data class DatasetRunJudgementCancelRequest(
+    val ignored: Boolean? = null,
+)
+
 data class DatasetRunNoteRequest(
     val note: String,
 ) : ToValidate {

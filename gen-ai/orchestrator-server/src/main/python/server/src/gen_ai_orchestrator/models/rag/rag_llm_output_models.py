@@ -15,29 +15,23 @@
 """Strict output models used to constrain the LLM output (provider-side JSON schema).
 
 They are NOT the API contract (see ``LLMAnswer`` / ``LLMCondensedQuestion``): they only
-describe what the LLM must produce. The strict mode requires every field to be
-present and no extra property, so every field is required here (a nullable field is
-``X | None`` without default) and ``extra='forbid'`` is set on every object.
+describe what the LLM must produce. See ``StrictModel`` for the strict mode rules.
 """
 
-from pydantic import BaseModel, ConfigDict
+from gen_ai_orchestrator.models.llm_output import StrictModel
 
 
-class _StrictModel(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-
-
-class CondensedQuestionOutput(_StrictModel):
+class CondensedQuestionOutput(StrictModel):
     condensed_question: str
     key_words: list[str]
 
 
-class ChunkUsageOutput(_StrictModel):
+class ChunkUsageOutput(StrictModel):
     chunk: str
     used_in_response: bool
 
 
-class AnswerOutput(_StrictModel):
+class AnswerOutput(StrictModel):
     status: str
     answer: str
     topic: str | None
@@ -55,8 +49,3 @@ class ExplainableAnswerOutput(AnswerOutput):
     confidence_score: float
     understanding: str
     context_usage: list[ExplainableChunkUsageOutput]
-
-
-def strict_json_schema(model: type[BaseModel]) -> dict:
-    """JSON schema of ``model``, as expected by the provider strict mode."""
-    return model.model_json_schema()

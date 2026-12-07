@@ -1,0 +1,131 @@
+/*!
+ * Copyright (C) 2017/2026 SNCF Connect & Tech
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.judgement {
+  border: 1px solid var(--border-basic-color-3);
+  border-radius: var(--border-radius);
+  background-color: var(--background-basic-color-2);
+}
+.judgement-header {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.5rem;
+  min-width: 0;
+  font-size: 0.8125rem;
+}
+.judgement-label {
+  font-weight: bold;
+  color: var(--text-hint-color);
+  text-transform: uppercase;
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+}
+.judgement-summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-hint-color);
+}
+.verdict-pill {
+  flex-shrink: 0;
+  padding: 0 0.375rem;
+  border-radius: 1rem;
+  font-size: 0.7rem;
+  white-space: nowrap;
+  &--success {
+    color: var(--color-success-hover);
+    background-color: var(--color-success-transparent-100);
+  }
+  &--warning {
+    color: var(--color-warning-hover);
+    background-color: var(--color-warning-transparent-200);
+  }
+  &--danger {
+    color: var(--color-danger-hover);
+    background-color: var(--color-danger-transparent-100);
+  }
+  &--basic {
+    color: var(--text-hint-color);
+    background-color: var(--background-basic-color-3);
+  }
+}
+.flag {
+  flex-shrink: 0;
+  padding: 0 0.3rem;
+  border-radius: var(--border-radius);
+  font-size: 0.7rem;
+  &--info {
+    color: var(--color-info-hover);
+    background-color: var(--color-info-transparent-200);
+  }
+  &--danger {
+    color: var(--color-danger-hover);
+    background-color: var(--color-danger-transparent-100);
+  }
+}
+.judgement-detail {
+  padding: 0.375rem 0.5rem 0.5rem;
+  border-top: 1px solid var(--border-basic-color-3);
+  color: var(--text-basic-color);
+}
+.section {
+  margin-bottom: 0.5rem;
+}
+.section-title {
+  font-weight: bold;
+  margin-bottom: 0.125rem;
+}
+.fact {
+  display: flex;
+  gap: 0.375rem;
+  align-items: baseline;
+  nb-icon {
+    flex-shrink: 0;
+    font-size: 0.8rem;
+  }
+  .fact-text {
+    flex: 1 1 auto;
+  }
+  // Importance and presence in the context, aligned on the right of the section
+  .fact-qualifiers {
+    flex-shrink: 0;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+}
+.issue-tag {
+  margin-left: 0.25rem;
+  padding: 0 0.3rem;
+  border-radius: var(--border-radius);
+  background-color: var(--color-warning-transparent-200);
+}
+.raw-output {
+  max-height: 20rem;
+  overflow: auto;
+  padding: 0.5rem;
+  border-radius: var(--border-radius);
+  background-color: var(--background-basic-color-3);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+}
+
+// Columns of the sub-question checks, aligned on the right of the section
+.sub-question-column {
+  flex: 0 0 5.5rem;
+  text-align: center;
+  font-weight: normal;
+  font-size: 0.75rem;
+}

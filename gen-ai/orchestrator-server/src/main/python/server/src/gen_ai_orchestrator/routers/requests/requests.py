@@ -280,3 +280,19 @@ class CompletionRequest(BaseModel):
     observability_setting: Optional[ObservabilitySetting] = Field(
         description='The observability settings.', default=None
     )
+
+
+class JudgeRequest(BaseModel):
+    """The judge request model: review one RAG answer of a dataset run"""
+
+    llm_setting: LLMSetting = Field(
+        description='LLM setting, used to perform the judgement.'
+    )
+    prompt: PromptTemplate = Field(
+        description='The judge prompt: jinja template and its inputs '
+        '(user_question, condensed_question, keywords, ground_truth, answer, '
+        'status, answering_prompt).'
+    )
+    observability_setting: Optional[ObservabilitySetting] = Field(
+        description='The observability settings.', default=None
+    )

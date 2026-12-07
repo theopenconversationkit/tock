@@ -19,6 +19,8 @@ package ai.tock.bot.admin.verticle
 import ai.tock.bot.admin.indicators.metric.MetricFilter
 import ai.tock.bot.admin.model.genai.BotBusinessRulesConfigurationDTO
 import ai.tock.bot.admin.model.genai.BotDocumentCompressorConfigurationDTO
+import ai.tock.bot.admin.model.genai.BotJudgeConfigurationDTO
+import ai.tock.bot.admin.model.genai.BotJudgePromptVersionDTO
 import ai.tock.bot.admin.model.genai.BotObservabilityConfigurationDTO
 import ai.tock.bot.admin.model.genai.BotRAGConfigurationDTO
 import ai.tock.bot.admin.model.genai.BotSentenceGenerationConfigurationDTO
@@ -35,6 +37,7 @@ import ai.tock.bot.admin.model.genai.VectorStoreInspectionSearchRequestDTO
 import ai.tock.bot.admin.service.BusinessRulesService
 import ai.tock.bot.admin.service.CompletionService
 import ai.tock.bot.admin.service.DocumentCompressorService
+import ai.tock.bot.admin.service.JudgeConfigurationService
 import ai.tock.bot.admin.service.KnowledgeBaseService
 import ai.tock.bot.admin.service.ObservabilityService
 import ai.tock.bot.admin.service.RAGService
@@ -63,6 +66,8 @@ class GenAIVerticle : AbstractNamespaceRetriever() {
         private const val PATH_CONFIG_RAG_INDEX_STATUS = "$PATH_CONFIG_RAG/index-status"
         private const val PATH_CONFIG_SENTENCE_GENERATION = "/gen-ai/bots/:botId/configuration/sentence-generation"
         private const val PATH_CONFIG_SENTENCE_GENERATION_INFO = "$PATH_CONFIG_SENTENCE_GENERATION/info"
+        private const val PATH_CONFIG_JUDGE = "/gen-ai/bots/:botId/configuration/judge"
+        private const val PATH_CONFIG_JUDGE_PROMPT_VERSIONS = "$PATH_CONFIG_JUDGE/prompt-versions"
         private const val PATH_CONFIG_VECTOR_STORE = "/gen-ai/bots/:botId/configuration/vector-store"
         private const val PATH_CONFIG_VECTOR_OBSERVABILITY = "/gen-ai/bots/:botId/configuration/observability"
         private const val PATH_CONFIG_DOCUMENT_COMPRESSOR = "/gen-ai/bots/:botId/configuration/document-compressor"
@@ -201,6 +206,46 @@ class GenAIVerticle : AbstractNamespaceRetriever() {
                 checkNamespaceAndExecute(context, ::currentContextApp) { app ->
                     logger.info { "Deleting 'Sentence Generation' configuration..." }
                     SentenceGenerationService.deleteConfig(app.namespace, app.name)
+                }
+            }
+
+            // ---------------------------------- Config - Dataset Judge -----------------------------------
+            blockingJsonPost(
+                PATH_CONFIG_JUDGE,
+                admin,
+            ) { context: RoutingContext, request: BotJudgeConfigurationDTO ->
+                return@blockingJsonPost checkNamespaceAndExecute(context, ::currentContextApp) { app ->
+                    logger.info { "Saving 'Dataset Judge' configuration..." }
+                    BotJudgeConfigurationDTO(
+                        JudgeConfigurationService.saveConfiguration(
+                            request.copy(namespace = app.namespace, botId = app.name),
+                            context.userLogin,
+                        ),
+                    )
+                }
+            }
+
+            blockingJsonGet(
+                PATH_CONFIG_JUDGE,
+                admin,
+            ) { context: RoutingContext ->
+                checkNamespaceAndExecute(context, ::currentContextApp) { app ->
+                    logger.info { "Retrieving 'Dataset Judge' configuration..." }
+                    JudgeConfigurationService
+                        .getConfiguration(app.namespace, app.name)
+                        ?.let { BotJudgeConfigurationDTO(it) }
+                }
+            }
+
+            blockingJsonGet(
+                PATH_CONFIG_JUDGE_PROMPT_VERSIONS,
+                admin,
+            ) { context: RoutingContext ->
+                checkNamespaceAndExecute(context, ::currentContextApp) { app ->
+                    logger.info { "Retrieving 'Dataset Judge' prompt versions..." }
+                    JudgeConfigurationService
+                        .getPromptVersions(app.namespace, app.name)
+                        .map { BotJudgePromptVersionDTO(it) }
                 }
             }
 

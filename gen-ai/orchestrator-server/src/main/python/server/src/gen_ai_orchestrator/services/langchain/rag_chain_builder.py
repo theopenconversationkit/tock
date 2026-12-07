@@ -47,13 +47,13 @@ from openai import ContentFilterFinishReasonError, LengthFinishReasonError
 from gen_ai_orchestrator.configurations.environment.settings import (
     application_settings,
 )
+from gen_ai_orchestrator.models.llm_output import strict_json_schema
 from gen_ai_orchestrator.models.prompt.prompt_formatter import PromptFormatter
 from gen_ai_orchestrator.models.prompt.prompt_template import PromptTemplate
 from gen_ai_orchestrator.models.rag.rag_llm_output_models import (
     AnswerOutput,
     CondensedQuestionOutput,
     ExplainableAnswerOutput,
-    strict_json_schema,
 )
 from gen_ai_orchestrator.models.rag.rag_models import (
     LLMAnswer,

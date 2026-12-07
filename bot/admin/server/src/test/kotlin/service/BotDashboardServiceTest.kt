@@ -20,6 +20,7 @@ import ai.tock.bot.admin.BotAdminService
 import ai.tock.bot.admin.bot.BotApplicationConfigurationDAO
 import ai.tock.bot.admin.bot.businessrules.BotBusinessRulesConfigurationDAO
 import ai.tock.bot.admin.bot.compressor.BotDocumentCompressorConfigurationDAO
+import ai.tock.bot.admin.bot.judge.BotJudgeConfigurationDAO
 import ai.tock.bot.admin.bot.observability.BotObservabilityConfigurationDAO
 import ai.tock.bot.admin.bot.rag.BotRAGConfigurationDAO
 import ai.tock.bot.admin.bot.sentencegeneration.BotSentenceGenerationConfigurationDAO
@@ -230,6 +231,7 @@ class BotDashboardServiceTest {
                 bind<BotBusinessRulesConfigurationDAO>() with singleton { mockk { every { findByNamespaceAndBotId(any(), any()) } returns null } }
                 bind<BotRAGConfigurationDAO>() with singleton { mockk { every { findByNamespaceAndBotId(any(), any()) } returns null } }
                 bind<BotSentenceGenerationConfigurationDAO>() with singleton { mockk { every { findByNamespaceAndBotId(any(), any()) } returns null } }
+                bind<BotJudgeConfigurationDAO>() with singleton { mockk { every { findByNamespaceAndBotId(any(), any()) } returns null } }
                 bind<BotObservabilityConfigurationDAO>() with singleton { mockk { every { findByNamespaceAndBotId(any(), any()) } returns null } }
                 bind<BotDocumentCompressorConfigurationDAO>() with singleton { mockk { every { findByNamespaceAndBotId(any(), any()) } returns null } }
                 bind<BotVectorStoreConfigurationDAO>() with singleton { vectorStoreDAO }

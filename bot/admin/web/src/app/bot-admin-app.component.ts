@@ -297,6 +297,12 @@ export class BotAdminAppComponent implements AuthListener, OnInit, OnDestroy {
             hidden: !this.state.hasRole(UserRole.admin)
           },
           {
+            title: t('menu-items.judge-settings'),
+            link: '/configuration/judge-settings',
+            icon: 'clipboard-check',
+            hidden: !this.state.hasRole(UserRole.admin)
+          },
+          {
             title: t('menu-items.observability-settings'),
             link: '/configuration/observability-settings',
             icon: 'display',

@@ -1,7 +1,4 @@
 :host {
-  --hideable-container-inner-shadow: inset 0px -7px 9px -10px rgba(0, 0, 0, 0.3);
-  --diff-added-color: #4d8262;
-  --diff-removed-color: #903535;
   --pre-code-bg-color: var(--background-basic-color-3);
 
   --tag-bg-default: var(--background-basic-color-3);
@@ -17,9 +14,6 @@
 }
 .nb-theme-dark {
   :host {
-    --hideable-container-inner-shadow: inset 0px -7px 9px -10px rgba(0, 0, 0, 0.9);
-    --diff-added-color: #c2ffdb;
-    --diff-removed-color: #fbd5d5;
     --pre-code-bg-color: rgb(from var(--background-basic-color-3) r g b / 0.7);
 
     --tag-bg-default: var(--background-basic-color-2);
@@ -35,28 +29,8 @@
   }
 }
 
-:host ::ng-deep span.added {
-  color: var(--diff-added-color);
-}
-
-:host ::ng-deep span.removed {
-  color: var(--diff-removed-color);
-}
-
 :host ::ng-deep .chat-ui-message-content-styling pre code {
   background-color: var(--pre-code-bg-color);
-}
-
-.hideable-container {
-  overflow: hidden;
-  transition: max-height 1.5s ease;
-  max-height: 10000px;
-
-  &.collapsed {
-    transition: max-height 1s ease;
-    max-height: 300px;
-    box-shadow: var(--hideable-container-inner-shadow);
-  }
 }
 
 .comparison {
@@ -72,6 +46,11 @@
   .separator {
     width: 1px;
     background-color: var(--border-basic-color-4);
+
+    // In the header, the columns are only suggested
+    &--header {
+      background-color: transparent;
+    }
   }
 
   &.large {
@@ -96,4 +75,52 @@
     color: var(--tag-text-red);
     background-color: var(--tag-bg-red);
   }
+}
+
+.run-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 0.25rem;
+  gap: 0.25rem;
+  padding: 0.1rem 0.15rem 0.1rem 0.45rem;
+  border: 1px solid var(--border-basic-color-3);
+  border-radius: 1rem;
+
+  .run-pills-label {
+    font-size: 0.75rem;
+    font-weight: bold;
+    color: var(--text-hint-color);
+  }
+}
+
+.verdict-pill {
+  padding: 0.1em 0.4em 0.2em;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+  &--success {
+    color: var(--color-success-hover);
+    background-color: var(--color-success-transparent-100);
+  }
+  &--warning {
+    color: var(--color-warning-hover);
+    background-color: var(--color-warning-transparent-200);
+  }
+  &--danger {
+    color: var(--color-danger-hover);
+    background-color: var(--color-danger-transparent-100);
+  }
+  &--basic {
+    color: var(--text-hint-color);
+    background-color: var(--background-basic-color-3);
+  }
+}
+
+.run-diff-tags:empty {
+  display: none;
+}
+
+// Why a source cited by one run only is not cited by the other
+.source-note {
+  margin: -0.25rem 0 0 0.5rem;
 }

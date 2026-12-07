@@ -1,13 +1,20 @@
 <nb-card [ngClass]="{'mb-4':!folded,'mb-1':folded,}">
   <nb-card-body class="p-0">
-    <div class="border-bottom p-3">
-      <div class="d-flex gap-1 align-items-center">
+    <div
+      class="pointer"
+      [class.border-bottom]="!folded"
+      (click)="toggleFolded()"
+    >
+      <div
+        class="d-flex gap-1 align-items-center p-3"
+        [class.pb-2]="hasRunPills"
+      >
         <div class="flex-grow-1 min-width-0">
           <div
             class="font-weight-bold pointer"
             [class.ellipsis]="truncateTitle"
             [class.white-space-pre-line]="!truncateTitle"
-            (click)="switchTruncateTitle()"
+            (click)="switchTruncateTitle(); $event.stopPropagation()"
           >
             {{ question.question }}
           </div>
@@ -16,7 +23,7 @@
             class="font-size-small text-muted pointer"
             [class.ellipsis]="truncateTitle"
             [class.white-space-pre-line]="!truncateTitle"
-            (click)="switchTruncateTitle()"
+            (click)="switchTruncateTitle(); $event.stopPropagation()"
           >
             <span class="tag">{{ 'quality.dataset-detail-entry.ground_truth_tag' | transloco }}</span>
             {{ question.groundTruth }}
@@ -24,7 +31,8 @@
           }
         </div>
 
-        <div class="d-flex gap-05">
+        <!-- Differences between runs A and B -->
+        <div class="run-diff-tags d-flex flex-wrap justify-content-end gap-05">
           @if (questionDiverges) {
           <span
             class="tag text-nowrap changed"
@@ -32,7 +40,19 @@
           >
             <i class="bi bi-pencil-fill"></i> {{ 'quality.dataset-detail-entry.question_edited_label' | transloco }}
           </span>
-          } @if (sourceDiff) { @if (sourceDiff; as sourcesDiff) { @if (sourcesDiff.added.length) {
+          } @if (contextDiff; as context) {
+          <span
+            class="tag text-nowrap changed"
+            [nbTooltip]="contextDiffTooltip(context)"
+          >
+            @if (context.approximate) {
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            } @else {
+            <i class="bi bi-search"></i>
+            }
+            {{ 'quality.dataset-detail-entry.context_diff_label' | transloco: { added: context.added, removed: context.removed } }}
+          </span>
+          } @if (sourceDiff; as sourcesDiff) { @if (sourcesDiff.added.length) {
           <span
             class="tag text-nowrap added"
             [nbTooltip]="'quality.dataset-detail-entry.added_sources_tooltip' | transloco: { count: sourcesDiff.added.length }"
@@ -56,7 +76,7 @@
             <i class="bi bi-file-earmark-fill"></i>
             {{ 'quality.dataset-detail-entry.removed_sources_label' | transloco: { count: sourcesDiff.removed.length } }}
           </span>
-          } } } @if (actionTypeTransition) {
+          } } @if (actionTypeTransition) {
           <span
             class="tag text-nowrap changed"
             [nbTooltip]="
@@ -71,7 +91,8 @@
         <button
           nbButton
           ghost
-          (click)="folded = !folded"
+          [attr.aria-label]="(folded ? 'quality.dataset-detail-entry.unfold_tooltip' : 'quality.dataset-detail-entry.fold_tooltip') | transloco"
+          (click)="toggleFolded(); $event.stopPropagation()"
         >
           @if (!folded) {
           <nb-icon
@@ -88,6 +109,28 @@
           }
         </button>
       </div>
+
+      <!-- Indicators of each run, above its column of the unfolded card -->
+      @if (hasRunPills) {
+      <div
+        class="pb-3"
+        [class.comparison]="comparisonAction"
+      >
+        <div class="px-3">
+          <ng-container
+            *ngTemplateOutlet="runPills; context: { side: 'A', status: currentAnswerStatus, judgement: currentJudgement }"
+          ></ng-container>
+        </div>
+        @if (comparisonAction) {
+        <div class="separator separator--header"></div>
+        <div class="px-3">
+          <ng-container
+            *ngTemplateOutlet="runPills; context: { side: 'B', status: comparisonAnswerStatus, judgement: comparisonJudgement }"
+          ></ng-container>
+        </div>
+        }
+      </div>
+      }
     </div>
 
     @if (loading && !folded) {
@@ -96,11 +139,7 @@
       class="p-4"
     ></div>
     } @if (!loading && !folded) {
-    <div
-      #hideableContainer
-      class="py-3 hideable-container border-bottom"
-      [class.collapsed]="isCollapsed"
-    >
+    <div class="py-3">
       <div [class.comparison]="comparisonAction">
         <div class="px-3">
           <div class="d-flex gap-05 justify-content-between align-items-center">
@@ -243,7 +282,11 @@
             >
               <i class="bi bi-file-earmark-fill"></i> {{ source.title }}
             </div>
-            @if (source._detail) {
+            @if (sourceNote(source); as note) {
+            <div class="source-note font-size-xsmall text-muted">
+              {{ 'quality.dataset-detail-entry.' + note.key | transloco: { side: note.side } }}@if (note.reason) {&nbsp;: « {{ note.reason }} »}
+            </div>
+            } @if (source._detail) {
             <div>
               <div class="mt-1 mx-2 font-size-small">
                 <div>
@@ -280,7 +323,11 @@
             >
               <i class="bi bi-file-earmark-fill"></i> {{ source.title }}
             </div>
-            @if (source._detail) {
+            @if (sourceNote(source); as note) {
+            <div class="source-note font-size-xsmall text-muted">
+              {{ 'quality.dataset-detail-entry.' + note.key | transloco: { side: note.side } }}@if (note.reason) {&nbsp;: « {{ note.reason }} »}
+            </div>
+            } @if (source._detail) {
             <div>
               <div class="mt-1 mx-2 font-size-small">
                 <div>
@@ -304,23 +351,97 @@
         </div>
         }
       </div>
+      } @if (hasJudgement) {
+      <div [class.comparison]="comparisonAction">
+        <div class="px-3 pt-3">
+          <tock-question-judgement
+            [judgement]="currentJudgement"
+            [promptVersion]="currentJudgePromptVersion"
+          ></tock-question-judgement>
+        </div>
+        @if (comparisonAction) {
+        <div class="separator"></div>
+        <div class="px-3 pt-3">
+          <tock-question-judgement
+            [judgement]="comparisonJudgement"
+            [promptVersion]="comparisonJudgePromptVersion"
+          ></tock-question-judgement>
+        </div>
+        }
+      </div>
       }
     </div>
-    } @if (!folded && showToggleButton) {
-    <button
-      nbButton
-      ghost
-      fullWidth
-      size="tiny"
-      (click)="toggleCollapse()"
-      class="d-flex flex-column"
-    >
-      {{
-        isCollapsed
-          ? ('quality.dataset-detail-entry.show_more_button' | transloco)
-          : ('quality.dataset-detail-entry.show_less_button' | transloco)
-      }}
-    </button>
     }
   </nb-card-body>
 </nb-card>
+
+<!-- Summary of one run in the header: answer status, judge verdict, retrieval of the expected information, answer grounding, parts of the question addressed. -->
+<ng-template
+  #runPills
+  let-side="side"
+  let-status="status"
+  let-judgement="judgement"
+>
+  @if (status || judgement?.verdict) {
+  <span class="run-pills">
+    <span class="run-pills-label">{{ side }}</span>
+    @if (status) {
+    @if (judgement?.statusInconsistent) {
+    <span
+      class="verdict-pill verdict-pill--danger text-nowrap"
+      [nbTooltip]="
+        'quality.dataset-detail-entry.answer_status_inconsistent_tooltip' | transloco: { explanation: judgement.output?.statusCheck?.explanation ?? '' }
+      "
+    >
+      <i class="bi bi-exclamation-triangle-fill"></i> {{ 'quality.dataset-detail-entry.answer_statuses.' + status | transloco }}
+    </span>
+    } @else {
+    <span
+      class="verdict-pill text-nowrap"
+      [ngClass]="'verdict-pill--' + answerStatusLevel(status)"
+      [nbTooltip]="'quality.dataset-detail-entry.answer_status_tooltip' | transloco: { side: side }"
+    >
+      {{ 'quality.dataset-detail-entry.answer_statuses.' + status | transloco }}
+    </span>
+    }
+    } @if (judgement?.verdict) {
+    <span
+      class="verdict-pill text-nowrap"
+      [ngClass]="'verdict-pill--' + verdictStatus[judgement.verdict]"
+      [nbTooltip]="'quality.dataset-detail-entry.verdict_tooltip' | transloco: { side: side }"
+    >
+      {{ verdictLabelKey(judgement) | transloco }}
+    </span>
+    } @if (coverage(judgement); as coverageLevel) {
+    <span
+      class="verdict-pill text-nowrap"
+      [ngClass]="'verdict-pill--' + coverageStatus[coverageLevel]"
+      [nbTooltip]="
+        'quality.dataset-detail-entry.context_coverage_tooltip'
+          | transloco: { side: side, inContext: judgement.essentialFactsInContext, total: judgement.essentialFacts }
+      "
+    >
+      <i class="bi bi-search"></i>
+      {{ 'quality.dataset-detail-entry.context_coverage.' + coverageLevel | transloco: { inContext: judgement.essentialFactsInContext, total: judgement.essentialFacts } }}
+    </span>
+    } @if (groundingStatus(judgement); as grounding) {
+    <span
+      class="verdict-pill text-nowrap"
+      [ngClass]="'verdict-pill--' + grounding"
+      [nbTooltip]="'quality.dataset-detail-entry.grounding_tooltip' | transloco: { grounded: judgement.groundedFacts, total: judgement.answerFacts }"
+    >
+      <i class="bi bi-file-earmark-check"></i> {{ judgement.groundedFacts }}/{{ judgement.answerFacts }}
+    </span>
+    } @if (subQuestions(judgement); as parts) {
+    <span
+      class="verdict-pill text-nowrap"
+      [ngClass]="'verdict-pill--' + parts.status"
+      [nbTooltip]="subQuestionsTooltip(judgement)"
+    >
+      <i class="bi bi-list-check"></i>
+      {{ 'quality.dataset-detail-entry.sub_questions_label' | transloco: { addressed: parts.addressed, total: parts.total } }}
+    </span>
+    }
+  </span>
+  }
+</ng-template>

@@ -1,7 +1,16 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, interval, Observable, of } from 'rxjs';
 import { map, startWith, tap } from 'rxjs/operators';
-import { Dataset, DatasetQuestion, DatasetRun, DatasetRunAction, DatasetRunState } from '../models';
+import {
+  Dataset,
+  DatasetQuestion,
+  DatasetRun,
+  DatasetRunAction,
+  DatasetRunJudgement,
+  DatasetRunJudgementEstimate,
+  DatasetRunJudgementSummary,
+  DatasetRunState
+} from '../models';
 import { StateService } from '../../../core-nlp/state.service';
 import { RestService } from '../../../core-nlp/rest/rest.service';
 import { EvaluationSampleDefinition } from '../../samples/models';
@@ -152,6 +161,56 @@ export class DatasetsService {
   }
 
   // ---------------------------------------------------------------------------
+  // GET /bots/:botId/datasets/:datasetId/runs/:runId/judgements/estimate
+  // ---------------------------------------------------------------------------
+  estimateRunJudgement(datasetId: string, runId: string): Observable<DatasetRunJudgementEstimate> {
+    return this.rest.get<DatasetRunJudgementEstimate>(
+      `${this.apiBase()}/${datasetId}/runs/${runId}/judgements/estimate`,
+      (res) => res as DatasetRunJudgementEstimate
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // POST /bots/:botId/datasets/:datasetId/runs/:runId/judgements
+  // ---------------------------------------------------------------------------
+  startRunJudgement(datasetId: string, runId: string): Observable<DatasetRunJudgementSummary> {
+    return this.rest
+      .post<object, DatasetRunJudgementSummary>(
+        `${this.apiBase()}/${datasetId}/runs/${runId}/judgements`,
+        {},
+        (res) => res as DatasetRunJudgementSummary
+      )
+      .pipe(tap((judgement) => this._patchRun(datasetId, runId, { latestJudgement: judgement })));
+  }
+
+  // ---------------------------------------------------------------------------
+  // POST /bots/:botId/datasets/:datasetId/runs/:runId/judgements/:judgementId/cancel
+  // ---------------------------------------------------------------------------
+  cancelRunJudgement(datasetId: string, runId: string, judgementId: string): Observable<DatasetRunJudgementSummary> {
+    return this.rest
+      .post<object, DatasetRunJudgementSummary>(
+        `${this.apiBase()}/${datasetId}/runs/${runId}/judgements/${judgementId}/cancel`,
+        {},
+        (res) => res as DatasetRunJudgementSummary
+      )
+      .pipe(tap((judgement) => this._patchRun(datasetId, runId, { latestJudgement: judgement })));
+  }
+
+  // ---------------------------------------------------------------------------
+  // GET /bots/:botId/datasets/:datasetId/runs/:runId/judgements/latest
+  // Null (204) when the run was never judged.
+  // ---------------------------------------------------------------------------
+  getLatestRunJudgement(datasetId: string, runId: string): Observable<DatasetRunJudgement | null> {
+    return this.rest.get<DatasetRunJudgement | null>(`${this.apiBase()}/${datasetId}/runs/${runId}/judgements/latest`, (res) =>
+      res?.judgement ? (res as DatasetRunJudgement) : null
+    );
+  }
+
+  updateRunJudgement(datasetId: string, runId: string, latestJudgement: DatasetRunJudgementSummary | null): void {
+    this._patchRun(datasetId, runId, { latestJudgement });
+  }
+
+  // ---------------------------------------------------------------------------
   // POST /bots/:botId/evaluation-samples
   // ---------------------------------------------------------------------------
   createEvaluationSampleFromRun(
@@ -181,7 +240,11 @@ export class DatasetsService {
     this._patchRun(datasetId, runId, patch);
   }
 
-  private _patchRun(datasetId: string, runId: string, patch: Partial<Pick<DatasetRun, 'state' | 'endTime' | 'stats' | 'note'>>): void {
+  private _patchRun(
+    datasetId: string,
+    runId: string,
+    patch: Partial<Pick<DatasetRun, 'state' | 'endTime' | 'stats' | 'note' | 'latestJudgement'>>
+  ): void {
     const datasets = this.datasets;
     const datasetIndex = datasets.findIndex((d) => d.id === datasetId);
     if (datasetIndex === -1) return;

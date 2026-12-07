@@ -218,12 +218,6 @@
       </div>
       <div
         class="ellipsis"
-        [nbTooltip]="'quality.dataset-board-entry.run_ended_at_tooltip' | transloco"
-      >
-        {{ 'quality.dataset-board-entry.end_column' | transloco }}
-      </div>
-      <div
-        class="ellipsis"
         [nbTooltip]="'quality.dataset-board-entry.run_duration_tooltip' | transloco"
       >
         {{ 'quality.dataset-board-entry.duration_column' | transloco }}
@@ -231,39 +225,27 @@
       <div class="ellipsis">{{ 'quality.dataset-board-entry.note_column' | transloco }}</div>
       <div
         class="ellipsis"
-        [nbTooltip]="'quality.dataset-board-entry.questions_in_dataset_tooltip' | transloco"
+        [nbTooltip]="'quality.dataset-board-entry.questions_in_run_tooltip' | transloco"
       >
         {{ 'quality.dataset-board-entry.questions_column' | transloco }}
       </div>
       <div
         class="ellipsis"
-        [nbTooltip]="'quality.dataset-board-entry.successful_questions_tooltip' | transloco"
+        [nbTooltip]="'quality.dataset-board-entry.failures_tooltip' | transloco"
       >
-        {{ 'quality.dataset-board-entry.completed_column' | transloco }}
+        {{ 'quality.dataset-board-entry.failures_column' | transloco }}
       </div>
       <div
         class="ellipsis"
-        [nbTooltip]="'quality.dataset-board-entry.intent_detection_questions_tooltip' | transloco"
+        [nbTooltip]="'quality.dataset-board-entry.found_not_found_tooltip' | transloco"
       >
-        {{ 'quality.dataset-board-entry.intent_column' | transloco }}
+        {{ 'quality.dataset-board-entry.found_not_found_column' | transloco }}
       </div>
       <div
         class="ellipsis"
-        [nbTooltip]="'quality.dataset-board-entry.failed_questions_tooltip' | transloco"
+        [nbTooltip]="'quality.dataset-board-entry.judge_column_tooltip' | transloco"
       >
-        {{ 'quality.dataset-board-entry.failed_column' | transloco }}
-      </div>
-      <div
-        class="ellipsis"
-        [nbTooltip]="'quality.dataset-board-entry.found_in_context_questions_tooltip' | transloco"
-      >
-        {{ 'quality.dataset-board-entry.found_in_context_column' | transloco }}
-      </div>
-      <div
-        class="ellipsis"
-        [nbTooltip]="'quality.dataset-board-entry.not_found_in_context_questions_tooltip' | transloco"
-      >
-        {{ 'quality.dataset-board-entry.not_found_in_context_column' | transloco }}
+        {{ 'quality.dataset-board-entry.judge_column' | transloco }}
       </div>
       <div class="ellipsis"></div>
       <div class="ellipsis"></div>
@@ -288,17 +270,14 @@
         </span>
         <div
           class="runs-grid-entry text-muted"
-          [nbTooltip]="run.startTime | date: 'y/MM/dd - HH:mm'"
+          [nbTooltip]="
+            ('quality.dataset-board-entry.run_started_at_tooltip' | transloco) +
+            ' ' +
+            (run.startTime | date: 'y/MM/dd - HH:mm') +
+            (run.endTime ? ' · ' + ('quality.dataset-board-entry.run_ended_at_tooltip' | transloco) + ' ' + (run.endTime | date: 'y/MM/dd - HH:mm') : '')
+          "
         >
-          {{ run.startTime | date: 'y/MM/dd - HH:mm' }}
-        </div>
-        <div
-          class="runs-grid-entry text-muted"
-          [nbTooltip]="run.endTime | date: 'y/MM/dd - HH:mm'"
-        >
-          @if (run.endTime) {
-          {{ run.endTime | date: 'y/MM/dd - HH:mm' }}
-          } @else { - }
+          {{ run.startTime | date: 'yy/MM/dd · HH:mm' }}
         </div>
         <div
           class="runs-grid-entry run-duration"
@@ -378,16 +357,129 @@
           </button>
           }
         </div>
-        <div class="runs-grid-entry text-muted">{{ run.stats.totalQuestions }}</div>
-        <div class="runs-grid-entry text-muted">{{ run.stats.completedQuestions }}</div>
-        <div class="runs-grid-entry text-muted">{{ run.stats.nonRagAnswers }}</div>
         <div class="runs-grid-entry text-muted">
-          {{ run.stats.failedQuestions }} | {{ run.stats.ragAnswerStatusCounts.technical_error }}
+          @if ([datasetRunState.QUEUED, datasetRunState.RUNNING].includes(run.state)) {
+          {{ run.stats.completedQuestions + run.stats.failedQuestions }} / {{ run.stats.totalQuestions }}
+          } @else {
+          {{ run.stats.totalQuestions }}
+          }
         </div>
-        <div class="runs-grid-entry text-muted">{{ run.stats.ragAnswerStatusCounts.found_in_context }}</div>
-        <div class="runs-grid-entry text-muted">
-          {{ run.stats.ragAnswerStatusCounts.not_found_in_context }}
+        @let failures = getFailuresCount(run);
+        <div
+          class="runs-grid-entry"
+          [ngClass]="failures > 0 ? 'text-danger' : 'text-muted'"
+          [nbTooltip]="
+            'quality.dataset-board-entry.failures_detail_tooltip'
+              | transloco: { failed: run.stats.failedQuestions, technical: run.stats.ragAnswerStatusCounts.technical_error }
+          "
+        >
+          {{ failures }}
+        </div>
+        <div
+          class="runs-grid-entry text-muted"
+          [nbTooltip]="'quality.dataset-board-entry.found_not_found_detail_tooltip' | transloco"
+        >
+          {{ run.stats.ragAnswerStatusCounts.found_in_context }} / {{ run.stats.ragAnswerStatusCounts.not_found_in_context }}
           <small class="font-small text-warning"> ({{ getPercentageNotFound(run) | number: '1.0-0' }}%) </small>
+        </div>
+        <div class="judge-cell">
+          @let judgement = run.latestJudgement;
+          @if ([datasetRunState.QUEUED, datasetRunState.RUNNING].includes(run.state)) {
+          <small class="text-muted ellipsis">{{ 'quality.dataset-board-entry.judge_available_after_run' | transloco }}</small>
+          } @else if (run.state === datasetRunState.CANCELLED) {
+          <small class="text-muted">-</small>
+          } @else if (judgement && isJudgementActive(judgement)) {
+          @let processed = processedCount(judgement.stats);
+          <div class="judge-progress">
+            <small class="text-info ellipsis">
+              {{ 'quality.dataset-board-entry.judge_running' | transloco: { count: processed, total: judgement.stats.totalQuestions } }}
+            </small>
+            <nb-progress-bar
+              size="tiny"
+              status="info"
+              [value]="judgement.stats.totalQuestions ? (100 * processed) / judgement.stats.totalQuestions : 0"
+            ></nb-progress-bar>
+          </div>
+          <button
+            nbButton
+            ghost
+            size="tiny"
+            status="warning"
+            [nbTooltip]="'quality.dataset-board-entry.judge_cancel_tooltip' | transloco"
+            (click)="confirmCancelJudgement(run)"
+          >
+            <nb-icon icon="stop-circle"></nb-icon>
+          </button>
+          } @else if (judgement?.state === judgementState.COMPLETED) {
+          <a
+            class="judge-summary"
+            [routerLink]="['/quality/datasets/detail', dataset.id]"
+            [queryParams]="run.id !== latestCompletedRun?.id ? { compareRunId: run.id } : {}"
+            [nbTooltip]="'quality.dataset-board-entry.judge_open_detail_tooltip' | transloco"
+          >
+            <tock-judge-verdict-bar [stats]="judgement.stats"></tock-judge-verdict-bar>
+          </a>
+          @if (flagCount(judgement.stats) > 0) {
+          <span
+            class="judge-flag"
+            [class.judge-flag--danger]="judgement.stats.unsupportedExtraFacts > 0"
+            [nbTooltip]="judgeFlagsTooltip(judgement)"
+          >
+            ⚑ {{ flagCount(judgement.stats) }}
+          </span>
+          } @if (notJudgedCount(judgement.stats) > 0) {
+          <small
+            class="text-muted ellipsis"
+            [nbTooltip]="'quality.dataset-board-entry.judge_not_judged_tooltip' | transloco"
+          >
+            {{ 'quality.dataset-board-entry.judge_not_judged' | transloco: { count: notJudgedCount(judgement.stats) } }}
+          </small>
+          } @if (isOutdatedJudgePrompt(judgement)) {
+          <span
+            class="judge-prompt-version"
+            [nbTooltip]="'quality.dataset-board-entry.judge_outdated_prompt_tooltip' | transloco: { current: dataset.judgePromptVersion }"
+          >
+            {{ 'quality.dataset-board-entry.judge_prompt_version' | transloco: { version: judgement.promptVersion } }}
+          </span>
+          }
+          <button
+            nbButton
+            ghost
+            size="tiny"
+            [nbTooltip]="'quality.dataset-board-entry.judge_rerun_tooltip' | transloco"
+            [disabled]="!isJudgeConfigured || startingJudgementRunId === run.id"
+            (click)="confirmJudgeRun(run)"
+          >
+            <nb-icon icon="arrow-clockwise"></nb-icon>
+          </button>
+          } @else {
+          @if (judgement?.state === judgementState.FAILED) {
+          <small
+            class="text-danger ellipsis"
+            [nbTooltip]="judgement.error || ''"
+          >
+            {{ 'quality.dataset-board-entry.judge_failed' | transloco }}
+          </small>
+          }
+          <button
+            nbButton
+            size="tiny"
+            status="primary"
+            [nbTooltip]="
+              (isJudgeConfigured ? 'quality.dataset-board-entry.judge_run_tooltip' : 'quality.dataset-board-entry.judge_not_configured_tooltip')
+                | transloco
+            "
+            [disabled]="!isJudgeConfigured || startingJudgementRunId === run.id"
+            (click)="confirmJudgeRun(run)"
+          >
+            {{
+              (judgement?.state === judgementState.FAILED || judgement?.state === judgementState.CANCELLED
+                ? 'quality.dataset-board-entry.judge_rerun_button'
+                : 'quality.dataset-board-entry.judge_run_button'
+              ) | transloco
+            }}
+          </button>
+          }
         </div>
         <div>
           @if (run.state === datasetRunState.COMPLETED && run.id !== latestCompletedRun?.id) {

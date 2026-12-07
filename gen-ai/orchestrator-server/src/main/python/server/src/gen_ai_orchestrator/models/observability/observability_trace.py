@@ -26,6 +26,7 @@ class ObservabilityTrace(str, Enum):
     SENTENCE_GENERATION = 'Sentence Generation'
     PLAYGROUND = 'Playground'
     CHECK_OBSERVABILITY_SETTINGS = 'Check Observability Settings'
+    DATASET_JUDGEMENT = 'Dataset Judgement'
 
     @classmethod
     def has_value(cls, value):

@@ -1,7 +1,15 @@
 import { Component, ElementRef, Input, OnDestroy, ViewChild } from '@angular/core';
 import { EMPTY, Observable, Subject, interval } from 'rxjs';
 import { catchError, exhaustMap, finalize, startWith, takeUntil, takeWhile } from 'rxjs/operators';
-import { Dataset, DatasetRun, DatasetRunState } from '../../models';
+import {
+  Dataset,
+  DatasetRun,
+  DatasetRunJudgementEstimate,
+  DatasetRunJudgementState,
+  DatasetRunJudgementSummary,
+  DatasetRunState
+} from '../../models';
+import { isJudgementActive, judgeFlagCount, judgeNotJudgedCount, judgeProcessedCount } from '../../judge-utils';
 import { DatasetsService } from '../../services/datasets.service';
 import { DialogService } from '../../../../core-nlp/dialog.service';
 import { ChoiceDialogComponent } from '../../../../shared/components';
@@ -46,6 +54,14 @@ export class DatasetsBoardEntryComponent implements OnDestroy {
   }
 
   private _pollingRunIds = new Set<string>();
+  private _pollingJudgementRunIds = new Set<string>();
+
+  readonly judgementState = DatasetRunJudgementState;
+  readonly flagCount = judgeFlagCount;
+  readonly notJudgedCount = judgeNotJudgedCount;
+  readonly processedCount = judgeProcessedCount;
+  readonly isJudgementActive = isJudgementActive;
+  startingJudgementRunId: string | null = null;
 
   @Input() set dataset(dataset: Dataset) {
     this._dataset = dataset;
@@ -66,6 +82,10 @@ export class DatasetsBoardEntryComponent implements OnDestroy {
 
       if (isActive && !this._pollingRunIds.has(run.id)) {
         this._startPolling(run);
+      }
+
+      if (isJudgementActive(run.latestJudgement) && !this._pollingJudgementRunIds.has(run.id)) {
+        this._startJudgementPolling(run);
       }
     });
   }
@@ -323,6 +343,128 @@ export class DatasetsBoardEntryComponent implements OnDestroy {
   getPercentageNotFound(run: DatasetRun): number {
     const { totalQuestions, ragAnswerStatusCounts } = run.stats;
     return totalQuestions > 0 ? (ragAnswerStatusCounts.not_found_in_context / totalQuestions) * 100 : 0;
+  }
+
+  /** Execution failures and RAG technical errors. */
+  getFailuresCount(run: DatasetRun): number {
+    return run.stats.failedQuestions + (run.stats.ragAnswerStatusCounts?.technical_error ?? 0);
+  }
+
+  // ── LLM judge ─────────────────────────────────────────────────────────────
+
+  get isJudgeConfigured(): boolean {
+    return this.dataset.judgePromptVersion != null;
+  }
+
+  isOutdatedJudgePrompt(judgement: DatasetRunJudgementSummary): boolean {
+    return this.isJudgeConfigured && judgement.promptVersion !== this.dataset.judgePromptVersion;
+  }
+
+  judgeFlagsTooltip(judgement: DatasetRunJudgementSummary): string {
+    const { groundTruthReviewNeeded, unsupportedExtraFacts, statusInconsistent } = judgement.stats;
+    return this.transloco.translate('quality.dataset-board-entry.judge_flags_tooltip', {
+      groundTruth: groundTruthReviewNeeded,
+      unsupported: unsupportedExtraFacts,
+      status: statusInconsistent
+    });
+  }
+
+  confirmJudgeRun(run: DatasetRun): void {
+    this.startingJudgementRunId = run.id;
+    this.datasetsService
+      .estimateRunJudgement(this.dataset.id, run.id)
+      .pipe(
+        takeUntil(this.destroy$),
+        finalize(() => (this.startingJudgementRunId = null))
+      )
+      .subscribe((estimate) => this._openJudgeConfirmation(run, estimate));
+  }
+
+  private _openJudgeConfirmation(run: DatasetRun, estimate: DatasetRunJudgementEstimate): void {
+    const action = this.transloco.translate('quality.dataset-board-entry.judge_dialog_confirm');
+    const skipped = Object.entries(estimate.skipReasonCounts)
+      .filter(([, count]) => count > 0)
+      .map(([reason, count]) =>
+        this.transloco.translate('quality.dataset-board-entry.judge_dialog_skipped', {
+          count,
+          reason: this.transloco.translate('quality.dataset-judge.skip_reasons.' + reason)
+        })
+      );
+
+    const dialogRef = this.dialogService.openDialog(ChoiceDialogComponent, {
+      context: {
+        title: this.transloco.translate('quality.dataset-board-entry.judge_dialog_title'),
+        subtitle: this.transloco.translate('quality.dataset-board-entry.judge_dialog_message', {
+          count: estimate.judgeableQuestions,
+          tokens: estimate.estimatedInputTokens.toLocaleString(),
+          model: estimate.llmModel,
+          version: estimate.promptVersion
+        }),
+        list: skipped,
+        modalStatus: 'primary',
+        actions: [
+          { actionName: this.transloco.translate('common.actions.cancel'), buttonStatus: 'basic', ghost: true },
+          { actionName: action, buttonStatus: 'primary' }
+        ]
+      }
+    });
+    dialogRef.onClose.subscribe((result) => {
+      if (result?.toLowerCase() === action.toLowerCase()) this.startJudgement(run);
+    });
+  }
+
+  startJudgement(run: DatasetRun): void {
+    this.datasetsService
+      .startRunJudgement(this.dataset.id, run.id)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: () => {
+          if (!this._pollingJudgementRunIds.has(run.id)) this._startJudgementPolling(run);
+        },
+        error: (err) => console.error('Failed to start the run judgement', err)
+      });
+  }
+
+  confirmCancelJudgement(run: DatasetRun): void {
+    const judgement = run.latestJudgement;
+    if (!judgement) return;
+
+    const action = this.transloco.translate('quality.dataset-board-entry.judge_cancel_dialog_confirm');
+    const dialogRef = this.dialogService.openDialog(ChoiceDialogComponent, {
+      context: {
+        title: this.transloco.translate('quality.dataset-board-entry.judge_cancel_dialog_title'),
+        subtitle: this.transloco.translate('quality.dataset-board-entry.judge_cancel_dialog_message'),
+        modalStatus: 'warning',
+        actions: [
+          { actionName: this.transloco.translate('common.actions.cancel'), buttonStatus: 'basic', ghost: true },
+          { actionName: action, buttonStatus: 'warning' }
+        ]
+      }
+    });
+    dialogRef.onClose.subscribe((result) => {
+      if (result?.toLowerCase() === action.toLowerCase()) {
+        this.datasetsService
+          .cancelRunJudgement(this.dataset.id, run.id, judgement.id)
+          .pipe(takeUntil(this.destroy$))
+          .subscribe({ error: (err) => console.error('Failed to cancel the run judgement', err) });
+      }
+    });
+  }
+
+  private _startJudgementPolling(run: DatasetRun): void {
+    this._pollingJudgementRunIds.add(run.id);
+
+    interval(5_000)
+      .pipe(
+        startWith(0),
+        exhaustMap(() => this.datasetsService.getRun(this.dataset.id, run.id).pipe(catchError(() => EMPTY))),
+        takeWhile((updated) => isJudgementActive(updated.latestJudgement), true),
+        takeUntil(this.destroy$),
+        finalize(() => this._pollingJudgementRunIds.delete(run.id))
+      )
+      .subscribe({
+        next: (updated) => this.datasetsService.updateRunJudgement(this.dataset.id, run.id, updated.latestJudgement ?? null)
+      });
   }
 
   ngOnDestroy(): void {

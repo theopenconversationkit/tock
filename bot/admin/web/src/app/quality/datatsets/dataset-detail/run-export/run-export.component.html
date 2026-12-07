@@ -1,0 +1,113 @@
+<nb-card class="mb-0 run-export">
+  <nb-card-header>
+    <div class="d-flex justify-content-between align-items-start gap-1">
+      <div class="pt-1">
+        {{ 'quality.run-export.title' | transloco }}
+        <div class="font-size-small text-muted">{{ dataset.name }} — {{ run.startTime | date: 'yy/MM/dd HH:mm' }}</div>
+      </div>
+      <button
+        type="button"
+        nbButton
+        shape="round"
+        [nbTooltip]="'quality.run-export.close_tooltip' | transloco"
+        (click)="dialogRef.close()"
+      >
+        <nb-icon icon="x-lg"></nb-icon>
+      </button>
+    </div>
+  </nb-card-header>
+
+  <nb-card-body>
+    <nb-checkbox
+      [checked]="includeDocuments"
+      (checkedChange)="toggleIncludeDocuments($event)"
+    >
+      {{ 'quality.run-export.include_documents_label' | transloco }}
+    </nb-checkbox>
+    <div class="font-size-small text-muted ml-4 mb-2">{{ 'quality.run-export.include_documents_hint' | transloco }}</div>
+
+    @if (!businessRulesFromRun && !loadingBusinessRules) {
+    <nb-alert
+      status="warning"
+      class="font-size-small mb-2 py-1 px-2"
+    >
+      {{ 'quality.run-export.legacy_business_rules_warning' | transloco }}
+    </nb-alert>
+    }
+
+    <div class="d-flex align-items-center gap-05 mb-1">
+      <nb-checkbox
+        [checked]="allSelected"
+        [indeterminate]="selectedIds.size > 0 && !allSelected"
+        (checkedChange)="selectAll($event)"
+      >
+        {{ 'quality.run-export.select_all_label' | transloco }}
+      </nb-checkbox>
+      <span class="flex-grow-1"></span>
+      <span class="font-size-small text-muted text-nowrap">
+        {{ 'quality.run-export.selection_count' | transloco: { selected: selectedIds.size, total: questions.length } }}
+      </span>
+    </div>
+
+    <div class="question-list">
+      @for (entry of questions; track entry.question.id) {
+      <div class="question-row">
+        <nb-checkbox
+          [checked]="isSelected(entry.question.id)"
+          (checkedChange)="toggle(entry.question.id, $event)"
+        ></nb-checkbox>
+        <span
+          class="question-text ellipsis pointer"
+          [title]="entry.question.question"
+          (click)="toggle(entry.question.id, !isSelected(entry.question.id))"
+          >{{ entry.question.question }}</span
+        >
+        @if (entry.answerStatus) {
+        <span
+          class="verdict-pill text-nowrap"
+          [ngClass]="'verdict-pill--' + (entry.judgement?.statusInconsistent ? 'danger' : answerStatusLevel(entry.answerStatus))"
+        >
+          {{ 'quality.dataset-detail-entry.answer_statuses.' + entry.answerStatus | transloco }}
+        </span>
+        } @if (entry.judgement?.verdict) {
+        <span
+          class="verdict-pill text-nowrap"
+          [ngClass]="'verdict-pill--' + verdictStatus[entry.judgement.verdict]"
+        >
+          {{ verdictLabelKey(entry.judgement) | transloco }}
+        </span>
+        }
+      </div>
+      }
+    </div>
+  </nb-card-body>
+
+  <nb-card-footer class="card-footer-actions">
+    <div class="d-flex align-items-center gap-1">
+      <span class="font-size-small text-muted flex-grow-1">
+        {{ 'quality.run-export.estimated_size' | transloco: { size: (estimatedSize / 1024 | number: '1.0-0') } }}
+      </span>
+      <button
+        nbButton
+        ghost="true"
+        tabindex="-1"
+        (click)="dialogRef.close()"
+      >
+        {{ 'quality.run-export.cancel_button' | transloco }}
+      </button>
+      <button
+        nbButton
+        status="primary"
+        [disabled]="!selectedIds.size || loadingBusinessRules"
+        [nbSpinner]="loadingBusinessRules"
+        (click)="export()"
+      >
+        <nb-icon
+          icon="download"
+          class="mr-2"
+        ></nb-icon>
+        {{ 'quality.run-export.export_button' | transloco }}
+      </button>
+    </div>
+  </nb-card-footer>
+</nb-card>

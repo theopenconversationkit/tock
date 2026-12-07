@@ -39,7 +39,8 @@ import {
   NbRadioModule,
   NbCheckboxModule,
   NbAlertModule,
-  NbToggleModule
+  NbToggleModule,
+  NbTagModule
 } from '@nebular/theme';
 import { NewBotComponent } from './bot-configurations/new-bot.component';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
@@ -49,6 +50,7 @@ import { SelectBotConfigurationDialogComponent } from './bot-configurations/sele
 import { BotConfigurationRoutingModule } from './configuration-routing.module';
 import { SynchronizationComponent } from './synchronization/synchronization.component';
 import { SentenceGenerationSettingsComponent } from './sentence-generation-settings/sentence-generation-settings.component';
+import { JudgeSettingsComponent } from './judge-settings/judge-settings.component';
 import { ObservabilitySettingsComponent } from './observability-settings/observability-settings.component';
 import { VectorDbSettingsComponent } from './vector-db-settings/vector-db-settings.component';
 import { CompressorSettingsComponent } from './compressor-settings/compressor-settings.component';
@@ -73,6 +75,7 @@ export class BotApplicationConfig implements ApplicationConfig {
     SelectBotConfigurationDialogComponent,
     SynchronizationComponent,
     SentenceGenerationSettingsComponent,
+    JudgeSettingsComponent,
     ObservabilitySettingsComponent,
     VectorDbSettingsComponent,
     CompressorSettingsComponent
@@ -102,6 +105,7 @@ export class BotApplicationConfig implements ApplicationConfig {
     NbCheckboxModule,
     NbAlertModule,
     NbToggleModule,
+    NbTagModule,
     TranslocoModule
   ],
   providers: [

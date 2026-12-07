@@ -47,6 +47,8 @@ data class DatasetRunDTO(
     val startedBy: String,
     val stats: DatasetRunStatsDTO,
     val note: String? = null,
+    /** The most recent LLM judge evaluation of the run, without its question results. */
+    val latestJudgement: DatasetRunJudgementSummaryDTO? = null,
 )
 
 data class DatasetRunNoteDTO(
@@ -64,6 +66,8 @@ data class DatasetDTO(
     val createdBy: String,
     val updatedAt: Instant?,
     val updatedBy: String?,
+    /** Current version of the judge prompt of the bot; null when the judge is not configured. */
+    val judgePromptVersion: Int? = null,
 )
 
 enum class DatasetRunActionState {
