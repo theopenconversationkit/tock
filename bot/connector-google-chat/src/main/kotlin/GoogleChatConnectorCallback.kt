@@ -26,6 +26,25 @@ import mu.KotlinLogging
 
 private val sendIntroMessage: Boolean = booleanProperty("tock_api_google_chat_connector_test_send_intro_message", false)
 
+/**
+ * Note on RAG streaming: token-by-token streaming is intentionally NOT implemented for Google Chat.
+ *
+ * Google Chat has no streaming transport. Unlike SSE-based channels (web connector), the Chat API only
+ * exposes request/response REST calls: a bot can create a message and later edit it with `spaces.messages.patch`.
+ * Reproducing a "streaming" effect would therefore mean repeatedly patching the same message as tokens arrive,
+ * which is not viable here:
+ *  - **Write quota**: the Chat API limits write/update requests per space (around 60/minute). Editing the message
+ *    at the pace of incoming tokens blows through the quota and the patches fail with HTTP 429.
+ *  - **Throttling defeats the purpose**: staying under quota forces an edit interval of ~1s or more, which produces
+ *    a jerky, chunked rendering (bursts of text separated by pauses), not a smooth stream.
+ *  - **No partial-text rendering**: every patch replaces the whole message; the client re-renders the full bubble
+ *    each time instead of appending, adding visible flicker on top of the HTTP round-trip latency of each patch.
+ *
+ * As a result [sendStreamedToken] is left as the no-op inherited from [ConnectorCallbackBase], and the connector
+ * never sets `metadata.streamedResponse = true`. Google Chat answers are sent in a single message once the RAG
+ * answer is complete (the "waiting message" is patched once with the final answer). Do not reintroduce streaming
+ * here unless the Google Chat API gains a genuine incremental-delivery mechanism.
+ */
 data class GoogleChatConnectorCallback(
     override val applicationId: String,
     val spaceName: String,
