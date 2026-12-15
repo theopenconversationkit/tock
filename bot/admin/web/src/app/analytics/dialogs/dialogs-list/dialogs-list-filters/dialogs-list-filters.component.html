@@ -69,6 +69,12 @@
             </button>
             }
           </nb-form-field>
+          <nb-checkbox
+            [nbTooltip]="'analytics.dialogs-list-filters.tooltips.display-studio-test-dialogs' | transloco"
+            class="text-nowrap"
+            formControlName="displayTests"
+            >{{ 'common.actions.display-tests' | transloco }}
+          </nb-checkbox>
         </div>
 
         <div class="ml-3">
@@ -361,14 +367,6 @@
                 }
               </nb-select>
             </nb-form-field>
-          </div>
-          <div class="col-6 col-lg-3 pt-1">
-            <nb-checkbox
-              [nbTooltip]="'analytics.dialogs-list-filters.tooltips.display-studio-test-dialogs' | transloco"
-              class="text-nowrap"
-              formControlName="displayTests"
-              >{{ 'common.actions.display-tests' | transloco }}
-            </nb-checkbox>
           </div>
           <div class="col-6 col-lg-3 pt-1">
             <nb-checkbox
