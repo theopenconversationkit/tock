@@ -45,3 +45,20 @@ Dans _Tock Studio_, créez un connecteur _Google Chat_ dans _Settings > Configur
 * **Mise en forme** : le Markdown est converti vers la mise en forme simplifiée de Google Chat (gras, italique, code, listes, liens...).
 * **Sources** : les sources des réponses RAG sont affichées en notes de bas de page, condensées ou détaillées.
 * **Feedback** : s'il est activé, le premier vote est enregistré sur l'action Tock correspondante, puis les boutons sont désactivés.
+
+## Pas de streaming RAG
+
+Le streaming token par token (disponible sur le connecteur web via SSE) **n'est pas supporté** sur Google Chat, car
+l'API Google Chat ne propose aucun transport de streaming. Elle n'expose que des appels REST requête/réponse : un
+message peut être créé puis modifié avec `spaces.messages.patch`. Simuler un flux impliquerait de patcher en boucle le
+même message au fur et à mesure des tokens, ce qui n'est pas viable :
+
+* **Quota d'écriture** : l'API Chat limite les requêtes d'écriture/mise à jour par space (environ 60/minute). Patcher
+  au rythme des tokens épuise le quota et les modifications échouent en HTTP 429.
+* **Rendu saccadé** : rester sous le quota impose un intervalle d'édition d'environ 1 seconde ou plus, produisant des
+  rafales de texte entrecoupées de pauses — pas un flux fluide.
+* **Re-rendu du message complet** : chaque patch remplace tout le message, donc le client re-rend toute la bulle à
+  chaque fois (scintillement), en plus de la latence HTTP de chaque appel.
+
+Les réponses Google Chat sont donc envoyées en un seul message une fois la réponse RAG complète : le message d'attente
+est affiché pendant la génération, puis remplacé par la réponse finale.
