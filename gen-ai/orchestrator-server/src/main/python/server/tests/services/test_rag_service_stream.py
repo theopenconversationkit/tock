@@ -56,12 +56,18 @@ async def test_rag_stream_emits_error_event_on_unexpected_exception():
 
 @pytest.mark.asyncio
 async def test_condensation_falls_back_to_raw_question_on_invalid_json():
-    from langchain_core.language_models.fake_chat_models import FakeListChatModel
-
-    from gen_ai_orchestrator.models.prompt.prompt_formatter import PromptFormatter
-    from gen_ai_orchestrator.models.prompt.prompt_template import PromptTemplate
-    from gen_ai_orchestrator.services.langchain import rag_chain_builder as b
     from langchain_core.exceptions import OutputParserException
+    from langchain_core.language_models.fake_chat_models import (
+        FakeListChatModel,
+    )
+
+    from gen_ai_orchestrator.models.prompt.prompt_formatter import (
+        PromptFormatter,
+    )
+    from gen_ai_orchestrator.models.prompt.prompt_template import (
+        PromptTemplate,
+    )
+    from gen_ai_orchestrator.services.langchain import rag_chain_builder as b
 
     llm = FakeListChatModel(responses=['Une reponse en prose, pas du JSON.'])
     prompt = PromptTemplate(
