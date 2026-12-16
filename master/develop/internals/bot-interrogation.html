@@ -1,0 +1,5694 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="How a message reaches the bot: entry points (Studio, connectors), the RAG story, HTTP and SSE protocols.">
+      
+      
+      
+      
+        <link rel="prev" href="main-classes.html">
+      
+      
+        <link rel="next" href="rag-streaming.html">
+      
+      
+        
+          <link rel="alternate" href="bot-interrogation.html" hreflang="en">
+        
+          <link rel="alternate" href="../../fr/develop/internals/bot-interrogation.html" hreflang="fr">
+        
+      
+      
+      <link rel="icon" href="../../img/favicon.ico">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Querying a bot - Tock Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#querying-a-bot-entry-points-rag-story-and-httpsse-protocols" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../index.html" title="Tock Documentation" class="md-header__button md-logo" aria-label="Tock Documentation" data-md-component="logo">
+      
+  <img src="../../img/logo-white.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Tock Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Querying a bot
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="bot-interrogation.html" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../fr/develop/internals/bot-interrogation.html" hreflang="fr" class="md-select__link">
+              Français
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/theopenconversationkit/tock" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    theopenconversationkit/tock
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../index.html" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting-started/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../gen-ai/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Gen AI
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../studio/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Studio
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../channels/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Channels
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Develop
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../operate/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Operate
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../project/index.html" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Project
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../index.html" title="Tock Documentation" class="md-nav__button md-logo" aria-label="Tock Documentation" data-md-component="logo">
+      
+  <img src="../../img/logo-white.svg" alt="logo">
+
+    </a>
+    Tock Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/theopenconversationkit/tock" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    theopenconversationkit/tock
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../getting-started/index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/rag-tutorial.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RAG on the Tock documentation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/rag-aws.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RAG on AWS
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-bot-studio.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    First bot with Tock Studio
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-bot-kotlin.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    First bot in Kotlin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/run-platform.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Run a Tock platform
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../gen-ai/index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gen AI
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Gen AI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/how-it-works.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How the bot answers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Knowledge base
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Knowledge base
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/indexing.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Document indexing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/vector-store.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Vector DB settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/vector-store-inspection.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gen AI - Vector store inspection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_4" id="__nav_3_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Answer generation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Answer generation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/rag.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RAG settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/rag-prompt.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RAG prompt
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/rag-prompt-reference.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RAG prompt reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/rag-prompt-context.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rag prompt context
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/compressor.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compressor settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/rag-exclusion.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sentences Rag exclusions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_5" id="__nav_3_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quality and improvement
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Quality and improvement
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/improve.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Improving the answers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/playground.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Playground
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/observability.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Observability settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/answers-quality.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Answers Quality
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_6" id="__nav_3_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Enriching the NLU model
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Enriching the NLU model
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/sentence-generation.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sentence generation settings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_7" id="__nav_3_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Providers
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Providers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/providers/llm-embedding.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LLM and Embedding model providers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/providers/vector-store.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Vector store providers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/providers/observability.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LLM observability providers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gen-ai/orchestrator-api.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Gen AI Orchestrator API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../studio/index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Studio
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Studio
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/dashboard.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dashboard
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/general.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The Tock Studio interface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stories and answers
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Stories and answers
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/stories-and-answers.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Stories & Answers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/faq.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/i18n.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    i18n - guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Language understanding
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Language understanding
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/nlu.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    NLU
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/intents.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Intents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/entities.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Entities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/build-model.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conversational models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/model-quality.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Quality
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/intents-restrictions.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Intent Restriction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/test.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Test
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_7" id="__nav_4_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Monitoring
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Monitoring
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/analytics.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analytics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/custom-metrics.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_8" id="__nav_4_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Administration
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Administration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/configuration.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../studio/synchronization.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Synchronization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../channels/index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Channels
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Channels
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../channels/web.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../channels/whatsapp.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WhatsApp
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../channels/messenger.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Messenger
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../channels/teams.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Microsoft Teams
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../channels/slack.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slack
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../channels/google-chat.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Google Chat
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../channels/mattermost.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mattermost
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../channels/iadvize.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    iAdvize
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../channels/alcmeon.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Alcmeon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../channels/openai.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    OpenAI API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Develop
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Develop
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../bot-api.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bot API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kotlin-bot.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Integrated bot (Kotlin)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coroutine-stories.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Coroutine stories
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../i18n.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    i18n - development
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../test.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../connectors.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Connectors
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_10" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6_10" id="__nav_6_10_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Internals
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_10_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Internals
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="packages.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Packages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="main-classes.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Main classes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Querying a bot
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="bot-interrogation.html" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Querying a bot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Overview
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-entry-point-1-through-the-tock-studio-test-the-bot-window" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Entry point 1: through the Tock Studio ("Test the bot" window)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Entry point 1: through the Tock Studio (&#34;Test the bot&#34; window)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#detailed-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Detailed flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-entry-point-2-through-the-connectors-external-channels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Entry point 2: through the connectors (external channels)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Entry point 2: through the connectors (external channels)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#example-the-web-connector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: the Web connector
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#key-difference-between-the-two-entry-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Key difference between the two entry points
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-focus-the-rag-story-retrieval-augmented-generation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Focus: the RAG story (Retrieval Augmented Generation)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Focus: the RAG story (Retrieval Augmented Generation)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-definition-and-trigger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 Definition and trigger
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-the-rag-handler" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 The RAG handler
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-calling-the-gen-ai-orchestration-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 Calling the Gen AI orchestration server
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#44-important-point-about-rag-streaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.4 Important point about RAG streaming
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#45-admin-side-configuration-not-to-be-confused" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.5 Admin side: configuration (not to be confused)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-protocols-classic-http-vs-sse-streaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Protocols: classic HTTP vs SSE (streaming)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Protocols: classic HTTP vs SSE (streaming)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-reminder-what-is-sse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Reminder: what is SSE?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-how-tock-chooses-between-http-and-sse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 How Tock chooses between HTTP and SSE
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-the-web-connector-3-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 The Web connector: 3 modes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54-the-openai-connector-openai-style-sse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 The OpenAI connector: "OpenAI-style" SSE
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#55-front-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.5 Front side
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#56-summary-of-flags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.6 Summary of flags
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="rag-streaming.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RAG answer streaming
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="bot-api.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bot API internals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="collections.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MongoDB collections
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_10_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_10_7" id="__nav_6_10_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    NLP
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_6_10_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_10_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    NLP
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="nlp/models-and-entity-models.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    NLP and entity models
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="nlp/evaluation.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    NLP evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../operate/index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operate
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operate
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operate/architecture.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operate/installation.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operate/kubernetes.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kubernetes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operate/configuration.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operate/upgrade.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upgrading Tock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operate/security.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operate/authentication.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tock Studio authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operate/supervision.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Supervision
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operate/cloud.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cloud & High Availability
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../operate/troubleshooting.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../project/index.html" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Project
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_8" id="__nav_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Project
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/why.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Why Tock
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/showcase.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Showcase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/community.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Community
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/contribute.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/resources.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Resources
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../project/changelog.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Overview
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-entry-point-1-through-the-tock-studio-test-the-bot-window" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Entry point 1: through the Tock Studio ("Test the bot" window)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Entry point 1: through the Tock Studio (&#34;Test the bot&#34; window)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#detailed-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Detailed flow
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-entry-point-2-through-the-connectors-external-channels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Entry point 2: through the connectors (external channels)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Entry point 2: through the connectors (external channels)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#example-the-web-connector" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example: the Web connector
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#key-difference-between-the-two-entry-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Key difference between the two entry points
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-focus-the-rag-story-retrieval-augmented-generation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Focus: the RAG story (Retrieval Augmented Generation)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Focus: the RAG story (Retrieval Augmented Generation)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-definition-and-trigger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 Definition and trigger
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-the-rag-handler" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 The RAG handler
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-calling-the-gen-ai-orchestration-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 Calling the Gen AI orchestration server
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#44-important-point-about-rag-streaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.4 Important point about RAG streaming
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#45-admin-side-configuration-not-to-be-confused" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.5 Admin side: configuration (not to be confused)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-protocols-classic-http-vs-sse-streaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Protocols: classic HTTP vs SSE (streaming)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. Protocols: classic HTTP vs SSE (streaming)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-reminder-what-is-sse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Reminder: what is SSE?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-how-tock-chooses-between-http-and-sse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 How Tock chooses between HTTP and SSE
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-the-web-connector-3-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 The Web connector: 3 modes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54-the-openai-connector-openai-style-sse" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 The OpenAI connector: "OpenAI-style" SSE
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#55-front-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.5 Front side
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#56-summary-of-flags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.6 Summary of flags
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-summary" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Summary
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+                
+
+
+
+  
+
+
+  <nav class="md-path" aria-label="Navigation" >
+    <ol class="md-path__list">
+      
+        
+  
+  
+    <li class="md-path__item">
+      <a href="../../index.html" class="md-path__link">
+        
+  <span class="md-ellipsis">
+    Home
+  </span>
+
+      </a>
+    </li>
+  
+
+      
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="../index.html" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Develop
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+    
+    
+      <li class="md-path__item">
+        <a href="packages.html" class="md-path__link">
+          
+  <span class="md-ellipsis">
+    Internals
+  </span>
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ol>
+  </nav>
+
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/theopenconversationkit/tock/edit/master/docs/docs/en/develop/internals/bot-interrogation.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20.71 7.04c.39-.39.39-1.04 0-1.41l-2.34-2.34c-.37-.39-1.02-.39-1.41 0l-1.84 1.83 3.75 3.75M3 17.25V21h3.75L17.81 9.93l-3.75-3.75z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="querying-a-bot-entry-points-rag-story-and-httpsse-protocols">Querying a bot: entry points, RAG story and HTTP/SSE protocols</h1>
+<blockquote>
+<p>Goal: understand <strong>how a message reaches the bot</strong>, the <strong>two entry points</strong> (Studio and connectors),
+the focus on the <strong>RAG story</strong>, and the difference between the <strong>classic HTTP</strong> and <strong>SSE (streaming)</strong> protocols.</p>
+<p>Code references designate files of the repository; line numbers are deliberately omitted.</p>
+</blockquote>
+<hr />
+<h2 id="1-overview">1. Overview</h2>
+<p>Whatever the input channel, all messages converge on the <strong>same engine</strong>:</p>
+<div class="highlight"><pre><span></span><code>                 ┌─────────────────────────────────────────────┐
+  Studio  ─────► │                                             │
+  (test)         │   ConnectorController.handle / handleUserEvent│
+                 │          (TockConnectorController)           │
+ Connectors ───► │                    │                         │
+  (web, etc.)    │                    ▼                         │
+                 │   Bot.handleAction → NLP → getStory → story.handle │
+                 └─────────────────────────────────────────────┘
+</code></pre></div>
+<p>Convergence point: <code>TockConnectorController.handleAction(...)</code>
+(<code>bot/engine/src/main/kotlin/engine/TockConnectorController.kt</code>), which calls
+<code>Bot.handleAction(...)</code> (<code>bot/engine/src/main/kotlin/Bot.kt</code>). This is where the following happens:</p>
+<ul>
+<li><strong>NLP parsing</strong> of the sentence (<code>nlp.parseSentence(...)</code>, <code>Bot.kt</code>),</li>
+<li><strong>story resolution</strong> (<code>getStory(...)</code> → <code>botDefinition.findStoryDefinition(...)</code>),</li>
+<li><strong>story execution</strong> (<code>story.handle(bus)</code>, <code>Bot.kt</code>).</li>
+</ul>
+<p>The difference between the two entry points lies <strong>before</strong> this common trunk: how the HTTP message is
+received and turned into an <code>Event</code>/<code>Action</code>.</p>
+<hr />
+<h2 id="2-entry-point-1-through-the-tock-studio-test-the-bot-window">2. Entry point 1: through the Tock Studio ("Test the bot" window)</h2>
+<p>This is the test dialog area of the administration interface.</p>
+<p><strong>Key and counter-intuitive point:</strong> the Studio <strong>does NOT call the engine directly (in-process)</strong>.
+It makes a <strong>real outgoing HTTP call</strong> to the <strong>REST connector</strong> of the running bot.
+A REST connector is moreover added automatically when each bot is created
+(<code>bot/admin/server/src/main/kotlin/BotAdminVerticle.kt</code>, <code>addRestConnector(...)</code>).</p>
+<h3 id="detailed-flow">Detailed flow</h3>
+<div class="highlight"><pre><span></span><code>Studio UI (Angular)
+  POST /test/talk                          test-dialog.component.ts
+    → TestCoreService (admin route)        TestCoreService.kt   (blockingJsonPost, secured botUser)
+    → TestTalkService.talk()               TestTalkService.kt
+    → ConnectorRestClient.talk()           ConnectorRestClient.kt   ───► HTTP (Retrofit)
+    → POST &lt;path&gt;/:locale                  RestConnector.kt         (REST connector webhook)
+    → controller.handle(action, data)      RestConnector.kt
+    → TockConnectorController.handleAction TockConnectorController.kt
+    → Bot.handleAction → NLP → story       Bot.kt
+</code></pre></div>
+<h3 id="steps">Steps</h3>
+<ol>
+<li><strong>Front</strong>: the <code>test-dialog.component.ts</code> component (<code>talkRequest</code>) sends a
+   <code>POST /test/talk</code> with a <code>BotDialogRequest</code> body.</li>
+<li><strong>Admin route</strong>: <code>TestCoreService.registerServices()</code> mounts the route
+   <code>POST /test/talk</code> (<code>TestCoreService.kt</code>), checks the namespace, then calls
+   <code>TestTalkService.talk(...)</code>.</li>
+<li><strong>Bridge to the bot</strong>: <code>TestTalkService</code> (<code>TestTalkService.kt</code>):</li>
+<li>loads the <code>BotApplicationConfiguration</code> (with an authorization check on the namespace),</li>
+<li>gets a <code>ConnectorRestClient</code> (cached) pointing to the <code>baseUrl</code> of the bot
+     (or <code>tock_bot_admin_rest_default_base_url</code> by default),</li>
+<li>builds <strong>synthetic test identifiers</strong> (<code>buildTestPlayerId</code> →
+     <code>test_&lt;confId&gt;_&lt;locale&gt;_&lt;userIdModifier&gt;</code>),</li>
+<li>sets <code>test = true</code>, <code>debugEnabled</code>, <code>sourceWithContent</code>,</li>
+<li>calls <code>restClient.talk(path, locale, ClientMessageRequest(...))</code>.</li>
+<li><strong>REST connector (bot side)</strong>: <code>RestConnector.register()</code> exposes the route
+   <code>POST &lt;path&gt;/:locale</code> (<code>RestConnector.kt</code>). The handler parses the <code>MessageRequest</code>,
+   creates a <code>RestConnectorCallback</code> (with the bot <code>testBehaviour</code> when <code>test=true</code>), then
+   enters the engine through <code>controller.handle(...)</code>.</li>
+</ol>
+<blockquote>
+<p><strong>Practical consequence:</strong> for the Studio test window to work, the bot must be running and its REST
+connector must be reachable from the admin server. This is classic blocking request/response HTTP,
+with <strong>no streaming</strong> on this path.</p>
+</blockquote>
+<hr />
+<h2 id="3-entry-point-2-through-the-connectors-external-channels">3. Entry point 2: through the connectors (external channels)</h2>
+<p>Each channel (web, Messenger, Slack, WhatsApp, Teams, Google Chat, OpenAI…) implements the
+<code>ai.tock.bot.connector.Connector</code> interface and registers <strong>its own HTTP webhook</strong>
+through <code>controller.registerServices(path) { router -&gt; ... }</code>.</p>
+<h3 id="example-the-web-connector">Example: the Web connector</h3>
+<div class="highlight"><pre><span></span><code>External channel (widget, app…)
+  POST &lt;path&gt;                              WebConnector.kt (main handler)
+    → WebConnector.handleRequest()         WebConnector.kt (deserializes WebConnectorRequest)
+    → WebConnector.handleEvent()           WebConnector.kt (builds WebConnectorCallback)
+    → controller.handleUserEvent(event)    WebConnector.kt
+    → TockConnectorController.handleAction TockConnectorController.kt
+    → Bot.handleAction → NLP → story       Bot.kt
+</code></pre></div>
+<ul>
+<li><code>register()</code> (<code>WebConnector.kt</code>) mounts the main route <code>POST &lt;path&gt;</code>, plus optionally the SSE routes (see §5).</li>
+<li><code>handleRequest()</code> deserializes the body into a <code>WebConnectorRequest</code>, resolves the <code>connectorId</code>
+  (with the "web bridge" option), converts it into an <code>Event</code> (<code>request.toEvent(...)</code>), then calls
+  <code>handleEvent()</code>.</li>
+<li><code>handleEvent()</code> builds a <code>WebConnectorCallback</code> and passes it to
+  <code>controller.handleUserEvent(...)</code>.</li>
+</ul>
+<p>The other connectors follow the same pattern: <em>webhook → parsing of the channel payload →
+specific <code>ConnectorCallback</code> → <code>controller.handle(...)</code>.</em> What is specific to a connector is only the
+<strong>input/output format</strong> and the <strong>callback</strong>; the engine core is shared.</p>
+<h3 id="key-difference-between-the-two-entry-points">Key difference between the two entry points</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><strong>Studio (§2)</strong></th>
+<th><strong>Connector (§3)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trigger</td>
+<td>Dev/tester in the admin UI</td>
+<td>End user on a channel</td>
+</tr>
+<tr>
+<td>Transport</td>
+<td>Outgoing HTTP admin → REST connector</td>
+<td>Incoming channel webhook</td>
+</tr>
+<tr>
+<td>Identity</td>
+<td>Synthetic test IDs, <code>test=true</code></td>
+<td>Real channel <code>userId</code></td>
+</tr>
+<tr>
+<td>Behavior</td>
+<td><code>testBehaviour</code> applied</td>
+<td>Production behavior</td>
+</tr>
+<tr>
+<td>Engine</td>
+<td><strong>Identical</strong> (<code>Bot.handleAction</code>)</td>
+<td><strong>Identical</strong> (<code>Bot.handleAction</code>)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="4-focus-the-rag-story-retrieval-augmented-generation">4. Focus: the RAG story (Retrieval Augmented Generation)</h2>
+<p>The RAG story answers with <strong>AI generation</strong> (LLM + document search) when no configured story matches.</p>
+<h3 id="41-definition-and-trigger">4.1 Definition and trigger</h3>
+<ul>
+<li><code>RAGStoryDefinition</code> (<code>bot/engine/src/main/kotlin/definition/RAGStoryDefinition.kt</code>) is a
+  story whose <strong>starter intent is <code>Intent.unknown</code></strong>: it <strong>replaces the fallback story</strong>
+  (<code>unknown</code>). Identifier: <code>tock_rag_story</code>.</li>
+<li>The routing decision is in <code>BotDefinition.findStoryDefinition(...)</code>
+  (<code>bot/engine/src/main/kotlin/definition/BotDefinition.kt</code>):</li>
+</ul>
+<div class="highlight"><pre><span></span><code><span class="k">else</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="p">(</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ragConfiguration</span><span class="o">?.</span><span class="na">enabled</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span><span class="w"> </span><span class="n">ragStory</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="n">unknownStory</span>
+</code></pre></div>
+<p>In other words: if the incoming intent <strong>matches no configured story</strong>
+  (and is neither <code>keyword</code> nor <code>ragexcluded</code>), the bot switches to the <strong>RAG story</strong>
+  <strong>only if <code>ragConfiguration.enabled == true</code></strong>; otherwise it keeps the <code>unknown</code> story.
+- There is also a dedicated story <code>tock_ragexcluded_story</code> (intent <code>ragexcluded</code>) that
+  <strong>short-circuits</strong> RAG to return a fixed answer.
+- The RAG configuration is kept up to date at runtime by
+  <code>BotRAGConfigurationMonitor</code> (<code>bot/engine/src/main/kotlin/engine/config/BotRAGConfigurationMonitor.kt</code>),
+  which reloads <code>ragConfiguration</code> from the database when it changes.</p>
+<h3 id="42-the-rag-handler">4.2 The RAG handler</h3>
+<ul>
+<li><code>RAGAnswerHandler</code> (<code>bot/engine/src/main/kotlin/engine/config/RAGAnswerHandler.kt</code>),
+  an <code>AbstractProactiveAnswerHandler</code>.</li>
+<li>Its entry point <code>handleProactiveAnswer(botBus)</code> (<code>RAGAnswerHandler.kt</code>):</li>
+<li>records a <code>STORY_HANDLED</code> metric,</li>
+<li>calls <code>rag(this)</code> (<code>RAGAnswerHandler.kt</code>), which builds the <code>RAGRequest</code> and queries the Gen AI
+     orchestrator,</li>
+<li>builds the <strong>footnotes</strong> (document sources),</li>
+<li>sends a <code>SendSentenceWithFootnotes</code> with
+     <code>ActionMetadata(isGenAiRagAnswer = true, observabilityInfo = ...)</code>
+     (<code>RAGAnswerHandler.kt</code>),</li>
+<li>optionally returns a <strong>redirection</strong> to another story
+     (<code>ragStoryRedirection</code>, if the orchestrator suggests a <code>redirectionIntent</code>).</li>
+<li>Execution goes through <code>AbstractProactiveAnswerHandler.handle(...)</code> in an
+  <code>executor.executeBlocking { ... }</code> → <strong>always blocking</strong> from the engine thread's point of view. In
+  streaming mode (see §4.4), a <code>CountDownLatch</code> waits for the end of the orchestrator SSE stream: text
+  fragments are forwarded to the client <strong>during</strong> this wait.</li>
+</ul>
+<h3 id="43-calling-the-gen-ai-orchestration-server">4.3 Calling the Gen AI orchestration server</h3>
+<p>The engine <strong>never calls an LLM directly</strong>. It goes through a Retrofit client of the
+<code>gen-ai/orchestrator-client</code> module, which calls the <strong>Gen AI Orchestrator Server</strong> (Python server):</p>
+<div class="highlight"><pre><span></span><code>RAGAnswerHandler.rag()                     RAGAnswerHandler.kt
+  → RAGService.rag(query, debug)           (interface, injected)
+  → RAGServiceImpl.rag()                    RAGServiceImpl.kt   → ragApi.rag(...).execute().body()
+  → POST /rag                               RAGApi.kt ───► HTTP (Retrofit, BLOCKING)
+  → Gen AI Orchestrator Server (Python)    rag_router.py  @post('') → RAGResponse (complete JSON)
+</code></pre></div>
+<ul>
+<li>HTTP interface: <code>@POST("/rag") fun rag(...): Call&lt;RAGResponse&gt;</code> (<code>RAGApi.kt</code>).</li>
+<li><strong>Synchronous</strong> implementation: <code>ragApi.rag(query, debug).execute().body()</code>
+  (<code>RAGServiceImpl.kt</code>) → <strong>a single complete JSON response</strong>, no stream.</li>
+<li>HTTP client: <code>GenAIOrchestratorClient</code> — base URL
+  <code>tock_gen_ai_orchestrator_server_url</code> (default <code>http://localhost:8000</code>), timeout
+  <code>tock_gen_ai_orchestrator_client_request_timeout_ms</code> (default 55,000 ms).</li>
+<li>The <code>RAGRequest</code> (<code>gen-ai/orchestrator-client/.../requests/RAGRequest.kt</code>) carries in particular:
+  the dialog history (<code>getDialogHistory</code>, last N messages), the LLM settings
+  (question condensation + answer), the prompts, the embedding setting, the document index
+  (<code>documentIndexName</code>), the search parameters, the vector store, and the <strong>observability</strong> setting
+  (Langfuse).</li>
+<li>The <code>RAGResponse</code> contains <code>answer</code> (the LLM text), <code>footnotes</code> (sources), <code>debug</code> and
+  <code>observabilityInfo</code> (Langfuse trace link, rewritten to a public URL by
+  <code>updateObservabilityInfo</code>, <code>RAGAnswerHandler.kt</code>).</li>
+</ul>
+<p><strong>Streaming path</strong> (when <code>action.metadata.streamedResponse == true</code>):</p>
+<div class="highlight"><pre><span></span><code>RAGAnswerHandler.ragStream()
+  → RAGServiceImpl.ragStream(listener)
+  → BackgroundEventSource                  (LaunchDarkly library, bypasses RAGApi)
+  → POST /rag/stream                       ───► SSE to the Gen AI Orchestrator Server
+  ← event: token (×N)
+    → listener.onToken(token)
+    → callback.sendStreamedToken(token.content)  [ConnectorCallback hook]
+  ← event: answer (terminal)
+    → listener.onAnswer(response)
+    → finalResponse = RAGResponse
+  → RAGResult (returned to handleProactiveAnswer)
+  → send(SendSentenceWithFootnotes)
+</code></pre></div>
+<p>The streaming path uses <code>BackgroundEventSource</code> directly, not the Retrofit <code>RAGApi</code> client (which only
+handles single JSON responses). Fragments arrive progressively and are handed to the
+<code>ConnectorCallback.sendStreamedToken</code> hook; the terminal <code>answer</code> event carries the complete
+<code>RAGResponse</code> (footnotes, observability, debug), exactly as in classic mode.</p>
+<h3 id="44-important-point-about-rag-streaming">4.4 Important point about RAG streaming</h3>
+<p>The Gen AI orchestrator has <strong>two endpoints</strong> to answer RAG questions:</p>
+<ol>
+<li>
+<p><strong>Classic <code>POST /rag</code></strong>: returns a <strong>single, complete JSON response</strong>. The engine calls it through the
+   Retrofit client (<code>RAGApi.rag()</code>, <code>RAGServiceImpl.rag()</code>). This is the default path
+   (<code>action.metadata.streamedResponse == false</code>).</p>
+</li>
+<li>
+<p><strong>Streaming <code>POST /rag/stream</code></strong>: returns an <strong>SSE stream</strong>. When
+   <code>action.metadata.streamedResponse == true</code>, <code>RAGAnswerHandler.rag()</code> calls
+   <code>ragStream(botBus)</code>. The Python server emits:</p>
+</li>
+<li><code>event: token</code> (×N): each text fragment generated by the LLM;</li>
+<li><code>event: answer</code> (terminal): the complete <code>RAGResponse</code> (final text, footnotes, debug,
+     observability).</li>
+</ol>
+<p>Each received fragment is forwarded to the connector with <code>callback.sendStreamedToken(...)</code>.
+   This is a <code>ConnectorCallback</code> <strong>hook</strong>, with no effect by default. Each connector decides what to do
+   with it:
+   - <strong>web</strong>: turns it into a frame on the <code>/sse?userid=</code> SSE channel (see §5.3);
+   - <strong>REST</strong> (route <code>&lt;path&gt;/:locale/stream</code>) and <strong>Google Chat</strong>: use it directly for their own
+     streaming;
+   - the other connectors ignore it.</p>
+<p><strong>Who sets <code>streamedResponse</code>?</strong> The flag is carried by the user action (<code>ActionMetadata.streamedResponse</code>).
+The REST connector forces it on the <code>/stream</code> route, and the web connector sets it itself when an SSE channel
+of the client is connected on the instance (§5.3). The web client therefore has nothing to send. Google Chat
+never sets it: the Google Chat API has no streaming transport, so that connector always returns the complete answer.</p>
+<p><strong>Note on execution</strong>: both paths run in <code>executor.executeBlocking { }</code>. In streaming, a
+<code>CountDownLatch</code> blocks the engine thread until the orchestrator stream ends. The final response
+(<code>SendSentenceWithFootnotes</code>) is only emitted after <code>ragStream()</code> returns. It is the only domain action:
+fragments are neither actions nor persisted.</p>
+<h3 id="45-admin-side-configuration-not-to-be-confused">4.5 Admin side: configuration (not to be confused)</h3>
+<p><code>bot/admin/server/src/main/kotlin/service/RAGService.kt</code> <strong>does not</strong> produce the runtime answer: it only
+manages the <strong>configuration</strong> of the RAG story (<code>getRAGConfiguration</code>, <code>saveRag</code>, <code>deleteConfig</code>…), with
+validation against the orchestrator service providers. Not to be confused with the <code>RAGService</code> of the
+<code>orchestrator-client</code> module, which is the <strong>runtime client</strong> calling the LLM.</p>
+<hr />
+<h2 id="5-protocols-classic-http-vs-sse-streaming">5. Protocols: classic HTTP vs SSE (streaming)</h2>
+<h3 id="51-reminder-what-is-sse">5.1 Reminder: what is SSE?</h3>
+<p><strong>SSE (Server-Sent Events)</strong> is a <strong>unidirectional server → client streaming</strong> protocol over HTTP. The
+connection stays <strong>open</strong> (<code>Content-Type: text/event-stream</code>, <em>chunked</em> transfer, <code>keep-alive</code>) and the
+server pushes events in the format <code>event: message\ndata: &lt;payload&gt;\n\n</code> as they occur. Compare with
+classic HTTP: <strong>request → single response → close</strong>.</p>
+<p>Low-level primitives (Vert.x), shared by all connectors: <code>shared/src/main/kotlin/vertx/VertXs.kt</code>:</p>
+<ul>
+<li><code>HttpServerResponse.setupSSE(...)</code>: switches the response to <em>chunked</em>, sets the SSE headers
+  (<code>text/event-stream</code>, <code>keep-alive</code>, <code>no-cache</code>, <code>X-Accel-Buffering: no</code>) and starts a keep-alive ping.</li>
+<li><code>sendSseMessage(data)</code>: writes <code>event: message\ndata: $data\n\n</code>.</li>
+<li><code>sendSsePing()</code>: writes an <code>event: ping</code>.</li>
+</ul>
+<h3 id="52-how-tock-chooses-between-http-and-sse">5.2 How Tock chooses between HTTP and SSE</h3>
+<p>Streaming is <strong>not a separate transport</strong>: it is <strong>driven by metadata</strong> flowing through the engine.</p>
+<ul>
+<li><code>MetadataEvent.STREAM_RESPONSE_METADATA = "TOCK_STREAM_RESPONSE"</code> and the helper
+  <code>Map&lt;String,String&gt;.hasStreamMetadata()</code> (<code>MetadataEvent.kt</code>).</li>
+<li><code>ActionMetadata.streamedResponse</code> and <code>ActionMetadata.lastAnswer</code> (<code>ActionMetadata.kt</code>).</li>
+<li>On the Bot API side, a handler can call <code>enableStreaming()</code> / <code>disableStreaming()</code>
+  (<code>TockClientBus.kt</code>) to emit this metadata, then send partial <code>SendSentence</code>s, the last one carrying
+  <code>lastAnswer = true</code>.</li>
+</ul>
+<h3 id="53-the-web-connector-3-modes">5.3 The Web connector: 3 modes</h3>
+<p><code>bot/connector-web/src/main/kotlin/WebConnector.kt</code>: two configuration variables:</p>
+<div class="highlight"><pre><span></span><code><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">sseEnabled</span><span class="w">       </span><span class="o">=</span><span class="w"> </span><span class="n">booleanProperty</span><span class="p">(</span><span class="s">"tock_web_sse"</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">)</span><span class="w">         </span><span class="c1">// persistent SSE channel</span>
+<span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">directSseEnabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">booleanProperty</span><span class="p">(</span><span class="s">"tock_web_direct_sse"</span><span class="p">,</span><span class="w"> </span><span class="kc">false</span><span class="p">)</span><span class="w">  </span><span class="c1">// stream the response of a POST</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Trigger</th>
+<th>Route</th>
+<th>Transport</th>
+<th>Usage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Classic HTTP</strong></td>
+<td>default</td>
+<td><code>POST &lt;path&gt;</code></td>
+<td>1 request → 1 <code>application/json</code> response</td>
+<td>Simplest, buffered</td>
+</tr>
+<tr>
+<td><strong>Persistent SSE channel</strong></td>
+<td><code>tock_web_sse=true</code></td>
+<td><code>GET &lt;path&gt;/sse?userid=</code></td>
+<td>SSE connection kept open (<code>EventSource</code>)</td>
+<td>Pushed responses, <em>push</em> notifications, <strong>RAG streaming</strong></td>
+</tr>
+<tr>
+<td><strong>Direct SSE</strong></td>
+<td><code>tock_web_direct_sse=true</code></td>
+<td><code>POST &lt;path&gt;/sse/direct</code></td>
+<td>The POST response is streamed as SSE</td>
+<td>Historical route, without fragment-level RAG streaming</td>
+</tr>
+</tbody>
+</table>
+<p>Details:</p>
+<ul>
+<li><strong>Classic HTTP</strong>: <code>WebConnectorCallback.sendResponse()</code> returns the whole response at once
+  (<code>application/json</code>).</li>
+<li><strong>Persistent SSE channel</strong>: dedicated <code>bot/connector-web-sse</code> module.</li>
+<li><code>SseEndpoint.configureRoute(...)</code> mounts <code>GET &lt;path&gt;/sse</code>, requires a <code>userId</code> (secured context or
+    <code>?userid=</code>) and registers an SSE channel.</li>
+<li><code>SseChannels</code>: in-memory registry <strong>plus database fallback</strong>. If no local channel exists, the event is
+    <strong>persisted</strong> (<code>ChannelMongoDAO</code>, MongoDB <em>capped</em> collection + <em>change stream</em>) so that <strong>another
+    instance</strong> (the one holding the client connection) pushes it. This is what makes SSE work in a
+    <strong>horizontal cluster</strong>.</li>
+<li><code>notify(...)</code> on the <code>WebConnector</code> throws <strong>unless <code>sseEnabled</code></strong>.</li>
+<li>With <code>tock_web_sse=true</code>, <strong>every</strong> bot response is also pushed on this channel; it is the only
+    switch, no additional variable enables RAG streaming.</li>
+<li><strong>Direct SSE</strong>: route <code>POST &lt;path&gt;/sse/direct</code> (<code>context.response().setupSSE()</code> then
+  <code>handleRequest(...)</code>). Actions are broadcast one by one by
+  <code>WebConnectorCallback.sendStreamedResponse(action)</code>. The
+  <code>tock_web_connector_merge_stream_response</code> flag (default <code>true</code>) merges the fragments into a coherent
+  message. This route predates RAG streaming and does not emit <code>token</code> events.</li>
+</ul>
+<p><strong>RAG streaming on the persistent channel.</strong> In <code>WebConnector.handleEvent</code>, streaming is enabled when
+<code>tock_web_sse=true</code>, the request is not a <code>/sse/direct</code> request and the user's SSE channel is connected
+<strong>on this instance</strong> (<code>sseEndpoint.isConnected</code>). The connector then sets <code>metadata.streamedResponse = true</code>
+on the user action, which makes the engine choose <code>ragStream</code>. Each fragment received by
+<code>sendStreamedToken</code> is then turned by <code>WebConnectorCallback</code> into an <code>event: message</code> SSE frame:</p>
+<ul>
+<li>the metadata carries <code>RESPONSE_ID</code> and <code>TOCK_STREAM_RESPONSE=true</code>; the client replaces the message with
+  the same <code>RESPONSE_ID</code>;</li>
+<li>by default, the frame contains the accumulated, already rendered text (markdown converted to HTML);</li>
+<li>if the client sent <code>streamMode: "delta"</code> in the request, the frame only contains the end of the text that
+  changed, with <code>TOCK_STREAM_MODE=delta</code> and <code>TOCK_STREAM_KEEP=N</code>: the client keeps the first <code>N</code>
+  characters of the current message and appends the frame text;</li>
+<li>partial frames carry <code>TOCK_STREAM_PARTIAL=true</code> and the echoed <code>TOCK_REQUEST_ID</code>; the final response designates
+  the replacing message with <code>TOCK_STREAM_REPLACE=&lt;actionId&gt;</code> (or <code>TOCK_STREAM_DISCARD=true</code> when there is no text),
+  see <a href="rag-streaming.html">RAG answer streaming</a>;</li>
+<li>the final response is written by the same Vert.x context as the partial frames,
+  hence after them, and a late frame is ignored;</li>
+<li>if no channel is connected, the complete response is simply returned in the <code>POST</code>.</li>
+</ul>
+<p>Full detail and contract: <a href="rag-streaming.html">Streaming RAG answers</a>.</p>
+<p>Routing of the final response (<code>WebConnector.handleWebConnectorCallback</code>, simplified):</p>
+<div class="highlight"><pre><span></span><code><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">callback</span><span class="p">.</span><span class="na">streamedResponse</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// /sse/direct: SSE chunk by chunk on the request</span>
+<span class="w">    </span><span class="n">callback</span><span class="p">.</span><span class="na">sendStreamedResponse</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
+<span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">callback</span><span class="p">.</span><span class="na">addAction</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">sseEnabled</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="c1">// push on the persistent channel, after any partial frames</span>
+<span class="w">        </span><span class="n">callback</span><span class="p">.</span><span class="na">sendFinalOverSse</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">sseEndpoint</span><span class="p">.</span><span class="na">sendResponse</span><span class="p">(...)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">event</span><span class="p">.</span><span class="na">metadata</span><span class="p">.</span><span class="na">lastAnswer</span><span class="p">)</span><span class="w"> </span><span class="n">callback</span><span class="p">.</span><span class="na">sendResponse</span><span class="p">()</span><span class="w">  </span><span class="c1">// HTTP: single JSON body</span>
+<span class="p">}</span>
+</code></pre></div>
+<h3 id="54-the-openai-connector-openai-style-sse">5.4 The OpenAI connector: "OpenAI-style" SSE</h3>
+<p><code>bot/connector-open-ai/src/main/kotlin/OpenAIConnector.kt</code> exposes an OpenAI-compatible API: if the request
+contains <code>stream = true</code>, the response is streamed as SSE in the form of <code>chat.completion.chunk</code> <em>chunks</em>,
+terminated by the OpenAI sentinel <code>data: [DONE]\n\n</code> (<code>OpenAIConnectorCallback.sendSseEnd()</code>). Otherwise,
+a classic buffered JSON response.</p>
+<h3 id="55-front-side">5.5 Front side</h3>
+<ul>
+<li>The <strong>Angular Studio</strong> (<code>bot/admin/web</code>) <strong>has no</strong> SSE client: the test window uses classic HTTP
+  (<code>POST /test/talk</code>).</li>
+<li>Browser-side streaming is handled by the <strong>Tock React Kit</strong> and <strong>Tock Vue Kit</strong> client kits. Both open an
+  <code>EventSource</code> on <code>&lt;path&gt;/sse?userid=</code> and apply the same contract (<code>RESPONSE_ID</code> +
+  <code>TOCK_STREAM_RESPONSE</code>). The delta mode is an option (<code>streamMode</code>) of each of them.</li>
+</ul>
+<h3 id="56-summary-of-flags">5.6 Summary of flags</h3>
+<table>
+<thead>
+<tr>
+<th>Flag / option</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tock_web_sse</code></td>
+<td>Enables the persistent SSE channel <code>GET &lt;path&gt;/sse</code>, push notifications and RAG streaming on this channel</td>
+</tr>
+<tr>
+<td><code>tock_web_direct_sse</code></td>
+<td>Enables the <code>POST &lt;path&gt;/sse/direct</code> route (streaming of a POST response)</td>
+</tr>
+<tr>
+<td><code>tock_web_connector_merge_stream_response</code> (default <code>true</code>)</td>
+<td>Merges streamed fragments (<code>sendStreamedResponse</code>) into one message</td>
+</tr>
+<tr>
+<td><code>streamMode: "delta"</code> (web request body)</td>
+<td>Partial frames reduced to the end of the text (<code>TOCK_STREAM_KEEP</code>)</td>
+</tr>
+<tr>
+<td><code>metadata.streamedResponse</code> (action)</td>
+<td>Makes the engine choose <code>ragStream</code>; set by the connector, not by the web client</td>
+</tr>
+<tr>
+<td><code>stream</code> (OpenAI body)</td>
+<td>Enables "OpenAI-style" SSE</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="6-summary">6. Summary</h2>
+<ol>
+<li><strong>Two entry points</strong>, one engine:</li>
+<li><strong>Studio</strong> → <code>POST /test/talk</code> → <code>TestTalkService</code> → HTTP call to the bot <strong>REST connector</strong> → engine.
+     (Test IDs, <code>test=true</code>, classic HTTP.)</li>
+<li>
+<p><strong>Connectors</strong> → channel webhook (<code>POST &lt;path&gt;</code>) → <code>ConnectorCallback</code> → engine.
+   Both join <code>TockConnectorController.handleAction</code> → <code>Bot.handleAction</code>.</p>
+</li>
+<li>
+<p><strong>RAG story</strong>: selected as the fallback of the <code>unknown</code> intent <strong>if RAG is enabled</strong>, it calls the
+   <strong>Gen AI Orchestrator</strong> (Python server) through a <strong>blocking</strong> Retrofit client (<code>POST /rag</code>), and emits
+   <strong>a single</strong> message with footnotes. When streaming is active, the orchestrator also exposes
+   <code>POST /rag/stream</code>; fragments are then forwarded to the connector through the <code>sendStreamedToken</code> hook,
+   but the domain response remains a single action.</p>
+</li>
+<li>
+<p><strong>HTTP vs SSE</strong>: classic HTTP returns <strong>a single response</strong>. SSE (streaming) keeps the connection open
+   and pushes <code>text/event-stream</code> events. On the web side, Tock offers a <strong>persistent SSE channel</strong>
+   (asynchronous push and RAG streaming, scalable in a cluster through MongoDB) and the historical
+   <strong>direct SSE</strong> route. The streaming visible on the client side is <strong>always produced by the connector
+   layer</strong>, never by the LLM itself.</p>
+</li>
+</ol>
+<!-- Chat inclusion start -->
+<div>
+  <script src="https://unpkg.com/vue@3.5/dist/vue.global.prod.js"></script>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/tock-vue-kit@2.2.0/dist/style.css"
+  />
+  <!-- tock-vue-kit 2.x no longer bundles its icons -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+  />
+  <script
+    crossorigin
+    src="https://unpkg.com/tock-vue-kit@2.2.0/dist/tock-vue-kit.iife.js"
+  ></script>
+  <style>
+    :root {
+      --tvk_base_font-size: 1em;
+      --tvk_base_radius: 0;
+      --tvk_colors_brand-hue: 207;
+      --tvk_colors_brand-lightness: 54%;
+      --tvk_colors_brand-saturation: 90%;
+      --tvk_colors_light_background: white;
+      --tvk_colors_light_surface2: hsl(var(--tvk_colors_brand-hue) 10% 95%);
+      --tvk_footnotes_margin: 2em 0em 0em 0em;
+      --tvk_footnotes_sources-title_display: block;
+      --tvk_footnotes_flex-wrap: wrap;
+      --tvk_footnotes_margin: 1em 0em 0em 0em;
+      --tvk_question_box-shadow: inset 0px 0px 5px #00000030;
+      --tvk_message_body_line-height: 1.3;
+      --tvk_message_header_avatar_radius: unset;
+      --tvk_message_header_avatar_bot_background: transparent;
+      --tvk_message_header_font-weight: 300;
+      --tvk_wrapper_padding: 0.5em;
+      --tvk_wrapper_max-width: 45vw;
+      --tvk_wrapper_min-height: 25em;
+    }
+    #chat-wrapped {
+      display: none;
+      position: fixed;
+      bottom: 0.5em;
+      right: 0.5em;
+      min-width: 20em;
+      flex-direction: column;
+      background-color: white;
+      box-shadow: 0 0 5px rgba(0, 0, 0, 0.2);
+      transition: all 0.3s ease;
+      animation: fadeIn 0.8s ease-in-out;
+    }
+    .chat-header {
+      background-color: var(--md-primary-fg-color);
+      color: white;
+      padding: 0.25rem 0.5rem;
+      font-weight: 100;
+      font-size: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .chat-header-title {
+      display: flex;
+      align-items: center;
+    }
+    .chat-header-title-logo {
+      height: 1.5em !important;
+      margin-right: 0.25em;
+    }
+    #chat-header-close {
+      margin-top: -3px;
+    }
+    #chat-container {
+      flex-grow: 1;
+    }
+    #chat-icon {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 60px;
+      height: 60px;
+      background-color: var(--md-primary-fg-color);
+      border-radius: 50%;
+      color: white;
+      font-size: 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.2);
+    }
+    #chat-icon:hover {
+      background-color: var(--md-accent-fg-color);
+    }
+    .pointer {
+      cursor: pointer;
+    }
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+  </style>
+
+  <!-- Icône de chat flottant -->
+  <div id="chat-icon" onclick="toggleChat()" title="Chat with Tock">
+    <img src="../../img/Logo_Tock_White.svg" />
+  </div>
+
+  <!-- Fenêtre du chatbot -->
+  <div id="chat-wrapped">
+    <div class="chat-header">
+      <div class="chat-header-title">
+        <img src="../../img/Logo_Tock_White.svg" class="chat-header-title-logo" />
+        <span id="chat-header-title-string">Chat with Tock</span>
+      </div>
+      <span
+        id="chat-header-close"
+        onclick="closeChat()"
+        class="pointer"
+        title="Close chat"
+        >&times;</span
+      >
+    </div>
+    <div id="chat-container"></div>
+  </div>
+
+  <script>
+    function toggleChat() {
+      const chatWindow = document.getElementById("chat-wrapped");
+
+      if (
+        chatWindow.style.display === "" ||
+        chatWindow.style.display === "none"
+      ) {
+        chatWindow.style.display = "flex";
+      } else {
+        chatWindow.style.display = "none";
+      }
+    }
+
+    function closeChat() {
+      const chatWindow = document.getElementById("chat-wrapped");
+      chatWindow.style.display = "none";
+    }
+
+    let i18n = {
+      title: "Chat with Tock",
+      initialization: {
+        welcomeMessage: "Hello, would you like to talk about Tock?",
+      },
+      wording: {
+        messages: {
+          message: {
+            header: {
+              labelUser: "You",
+            },
+            footnotes: {
+              sources: "Sources:",
+              showMoreLink: "> Show more",
+            },
+          },
+        },
+        questionBar: {
+          clearHistoryAriaLabel: "Clear discussion and history button",
+          input: {
+            placeholder: "Ask me anything about Tock...",
+          },
+          submitAriaLabel: "Submit button",
+        },
+        connectionErrorMessage:
+          "An unexpected error occured. Please try again later.",
+      },
+    };
+
+    if (document.documentElement.getAttribute("lang") === "fr") {
+      document.getElementById("chat-icon").title = "Discutez avec Tock";
+      document.getElementById("chat-header-close").title = "Fermer le chat";
+      document.getElementById("chat-header-title-string").innerText =
+        "Discutez avec Tock";
+
+      i18n = {
+        initialization: {
+          welcomeMessage: "Bonjour, vous souhaitez parler de Tock ?",
+        },
+        wording: {
+          messages: {
+            message: {
+              header: {
+                labelUser: "Vous",
+              },
+              footnotes: {
+                sources: "Sources :",
+                showMoreLink: "> Plus",
+              },
+            },
+          },
+          questionBar: {
+            clearHistoryAriaLabel:
+              "Bouton d'effacement de la discussion et de l'historique",
+            input: {
+              placeholder: "Demandez-moi n'importe quoi sur Tock...",
+            },
+            submitAriaLabel: "Bouton d'envoi",
+          },
+          connectionErrorMessage:
+            "Une erreur inattendue s'est produite. Veuillez réessayer plus tard.",
+        },
+      };
+    }
+
+    const tockUrl = "https://demo-bot.tock.ai/io/tock/tockbot/web";
+
+    TockVueKit.renderChat(document.getElementById("chat-container"), tockUrl, {
+      localStorage: {
+        enabled: true,
+      },
+      initialization: {
+        welcomeMessage: i18n.initialization.welcomeMessage,
+      },
+      preferences: {
+        messages: {
+          message: {
+            header: {
+              avatar: {
+                botImage: {
+                  src: "../../img/favicon.png",
+                  width: "1.5em",
+                  height: "1.5em",
+                },
+              },
+            },
+          },
+          footNotes: {
+            requireSourcesContent: true,
+          },
+        },
+      },
+      wording: {
+        messages: {
+          message: {
+            header: {
+              labelBot: "Toki",
+              labelUser: i18n.wording.messages.message.header.labelUser,
+            },
+            footnotes: {
+              sources: i18n.wording.messages.message.footnotes.sources,
+              showMoreLink:
+                i18n.wording.messages.message.footnotes.showMoreLink,
+            },
+          },
+        },
+        questionBar: {
+          clearHistoryAriaLabel: i18n.wording.questionBar.clearHistoryAriaLabel,
+          input: {
+            placeholder: i18n.wording.questionBar.input.placeholder,
+          },
+          submitAriaLabel: i18n.wording.questionBar.submitAriaLabel,
+        },
+        connectionErrorMessage: i18n.wording.connectionErrorMessage,
+      },
+    });
+  </script>
+</div>
+<!-- Chat inclusion end -->
+
+
+
+
+
+
+
+  
+    
+  
+  
+    
+  
+
+
+  <aside class="md-source-file">
+    
+      
+  <span class="md-source-file__fact">
+    <span class="md-icon" title="Last update">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
+    </span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 13:43:46 UTC">December 15, 2026</span>
+  </span>
+
+    
+    
+      
+  <span class="md-source-file__fact">
+    <span class="md-icon" title="Created">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M14.47 15.08 11 13V7h1.5v5.25l3.08 1.83c-.41.28-.79.62-1.11 1m-1.39 4.84c-.36.05-.71.08-1.08.08-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8c0 .37-.03.72-.08 1.08.69.1 1.33.32 1.92.64.1-.56.16-1.13.16-1.72 0-5.5-4.5-10-10-10S2 6.5 2 12s4.47 10 10 10c.59 0 1.16-.06 1.72-.16-.32-.59-.54-1.23-.64-1.92M18 15v3h-3v2h3v3h2v-3h3v-2h-3v-3z"/></svg>
+    </span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 13:43:46 UTC">December 15, 2026</span>
+  </span>
+
+    
+    
+    
+  </aside>
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.action.edit", "content.code.copy", "navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.path", "navigation.top", "search.highlight"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -2711,6 +2711,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#streaming-progressif-des-reponses-rag" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Streaming progressif des réponses RAG
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#messages-push" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3355,6 +3366,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -3463,6 +3478,62 @@
   
   
     <li class="md-nav__item">
+      <a href="../develop/internals/bot-interrogation.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interrogation d'un bot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../develop/internals/rag-streaming.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Streaming des réponses RAG
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../develop/internals/bot-api.html" class="md-nav__link">
         
   
@@ -3538,10 +3609,10 @@
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_10_5" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_10_7" >
         
           
-          <label class="md-nav__link" for="__nav_6_10_5" id="__nav_6_10_5_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_6_10_7" id="__nav_6_10_7_label" tabindex="0">
             
   
   
@@ -3559,8 +3630,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_6_10_5_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6_10_5">
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_6_10_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_10_7">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -4338,6 +4409,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#streaming-progressif-des-reponses-rag" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Streaming progressif des réponses RAG
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#messages-push" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4522,6 +4604,32 @@ MongoDB et délivrés à la reconnexion de l'utilisateur : le SSE fonctionne ave
 sont alors streamées directement sur la même requête.</p>
 <p>Quand le bot streame ses réponses (par exemple les réponses RAG générées par un LLM), les morceaux streamés sont
 regroupés dans la réponse finale (<code>tock_web_connector_merge_stream_response</code>, <code>true</code> par défaut).</p>
+<h3 id="streaming-progressif-des-reponses-rag">Streaming progressif des réponses RAG</h3>
+<p>Avec <code>tock_web_sse=true</code>, si le client a ouvert le canal <code>&lt;chemin&gt;/sse?userid=&lt;id&gt;</code> (et que ce canal est connecté à
+l'instance qui traite le message), les réponses RAG sont envoyées progressivement sur ce canal pendant leur génération.
+Aucune autre variable n'est nécessaire. Sans canal SSE connecté, le comportement est inchangé : la réponse complète est
+renvoyée dans la réponse du <code>POST</code>.</p>
+<p>Contrat (identique pour <code>tock-react-kit</code> et <code>tock-vue-kit</code>) :</p>
+<ul>
+<li>chaque trame est un événement <code>message</code> dont les métadonnées contiennent <code>RESPONSE_ID</code> et <code>TOCK_STREAM_RESPONSE=true</code> ;</li>
+<li>les trames partielles portent aussi <code>TOCK_STREAM_PARTIAL=true</code> ; le client remplace le message portant le même
+  <code>RESPONSE_ID</code> par le contenu de la trame ;</li>
+<li>la réponse finale (avec notes de bas de page, etc.) est envoyée après toutes les trames partielles. Le premier
+  message avec un texte porte <code>TOCK_STREAM_REPLACE=&lt;actionId&gt;</code> et remplace le message streamé ; s'il n'y en a pas,
+  <code>TOCK_STREAM_DISCARD=true</code> demande au client de le retirer ;</li>
+<li>le client peut envoyer un <code>requestId</code> dans le corps de la requête : il est repris en <code>TOCK_REQUEST_ID</code> sur chaque
+  trame et dans la réponse du <code>POST</code>, ce qui permet d'ignorer les trames d'une autre requête.</li>
+</ul>
+<p>Par défaut, chaque trame contient le texte cumulé déjà rendu. Pour limiter le volume transféré, le client peut demander
+le mode delta en ajoutant <code>"streamMode": "delta"</code> dans le corps de la requête (option <code>streamMode</code> de <code>tock-react-kit</code>
+et <code>preferences.messages.streamMode</code> de <code>tock-vue-kit</code>). Les trames partielles portent alors les métadonnées
+<code>TOCK_STREAM_MODE=delta</code> et <code>TOCK_STREAM_KEEP=N</code> : le client conserve les <code>N</code> premiers caractères du message courant et
+leur ajoute le texte de la trame. La réponse finale est toujours complète.</p>
+<p>Pour l'architecture détaillée, voir <a href="../develop/internals/rag-streaming.html">Streaming des réponses RAG</a>.</p>
+<blockquote>
+<p>Le moteur sélectionne le streaming RAG quand l'action utilisateur porte <code>metadata.streamedResponse=true</code>. Le
+connecteur web positionne ce flag lui-même quand un canal SSE est connecté ; il n'a pas à être renseigné par le client.</p>
+</blockquote>
 <h3 id="messages-push">Messages push</h3>
 <p>Quand le SSE est activé, le bot peut envoyer des messages push avec la méthode <code>notify</code>. Contrairement aux applications
 de messagerie, rien ne garantit que l'utilisateur reçoive le message : il a pu fermer son navigateur.
@@ -4942,7 +5050,7 @@ est nécessaire quand le backend du bot et le site web sont sur des domaines dif
     <span class="md-icon" title="Dernière mise à jour">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="9 octobre 2026 16:17:42 UTC">9 octobre 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="15 décembre 2026 13:43:46 UTC">15 décembre 2026</span>
   </span>
 
     
