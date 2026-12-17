@@ -63,10 +63,43 @@ Embeddings :
 
 `check_embedding_ctx_length` (facultatif, `true` par défaut) : les textes sont découpés en tokens avec le tokenizer
 d'OpenAI (tiktoken), tronçonnés pour tenir dans le contexte du modèle, et envoyés sous forme de tokens. Mettez-le à
-`false` pour un modèle d'embeddings qui n'est pas un modèle OpenAI, servi par une API compatible OpenAI (LiteLLM par
-exemple) : les textes sont alors envoyés tels quels, sinon le modèle reçoit des identifiants de tokens OpenAI qu'il ne
+`false` pour un modèle d'embeddings qui n'est pas un modèle OpenAI, servi par une API compatible OpenAI (voir [Via LiteLLM](#via-litellm)) :
+les textes sont alors envoyés tels quels, sinon le modèle reçoit des identifiants de tokens OpenAI qu'il ne
 sait pas lire et la recherche par similarité donne de mauvais résultats. Le même réglage existe pour Azure OpenAI.
 Dans _Tock Studio_, c'est l'option _Check embedding context length_.
+
+### Via LiteLLM
+
+[LiteLLM](https://docs.litellm.ai/) expose les modèles d'autres fournisseurs (Ollama, vLLM, Bedrock...) par une API
+compatible OpenAI : Tock les utilise alors avec le fournisseur `OpenAI`, l'URL de LiteLLM en `base_url`, la clé de
+LiteLLM en `api_key`, et le `model_name` déclaré dans la configuration de LiteLLM en `model`.
+
+```json
+{
+  "provider": "OpenAI",
+  "api_key": {
+    "type": "Raw",
+    "secret": "sk-tock-litellm"
+  },
+  "model": "mxbai-embed-large",
+  "base_url": "http://litellm:4000/v1"
+}
+```
+
+Pour le modèle d'embeddings, `check_embedding_ctx_length` dépend de la façon dont LiteLLM appelle le modèle :
+
+* avec un fournisseur qui n'accepte pas de tokens, comme `ollama/`, LiteLLM retransforme en textes les tokens envoyés
+  par Tock : le réglage est sans effet ;
+* avec les fournisseurs `openai/`, `azure/` ou `hosted_vllm/` (un serveur compatible OpenAI comme vLLM, TEI ou l'API
+  `/v1` d'Ollama), LiteLLM transmet les tokens OpenAI tels quels : mettez `check_embedding_ctx_length` à `false` pour un
+  modèle qui n'est pas un modèle OpenAI. Sinon le modèle échoue (Ollama : _"invalid input type"_) ou lit les tokens avec
+  son propre vocabulaire, et la recherche par similarité donne de mauvais résultats.
+
+Avec Ollama, ajoutez `drop_params: true` à la configuration de LiteLLM : le client OpenAI envoie un paramètre
+`encoding_format` qu'Ollama ne prend pas en charge.
+
+Le dépôt [tock-docker](https://github.com/theopenconversationkit/tock-docker) fournit un fichier
+`docker-compose-litellm-only.yml` et une configuration de LiteLLM pour l'Ollama de l'hôte, à lancer avec une stack RAG.
 
 ## Azure OpenAI
 
