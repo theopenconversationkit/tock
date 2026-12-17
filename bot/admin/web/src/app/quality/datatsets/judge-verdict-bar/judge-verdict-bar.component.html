@@ -1,0 +1,37 @@
+<span class="judge-bar">
+  @for (segment of segments; track segment.verdict) {
+  <span
+    class="judge-bar-segment"
+    [ngClass]="'judge-bar-segment--' + verdictStatus[segment.verdict]"
+    [style.width.%]="segment.percent"
+  ></span>
+  }
+</span>
+@if (counts) {
+<small class="judge-counts ellipsis">
+  <span
+    class="text-success"
+    [nbTooltip]="'quality.dataset-judge.verdicts.FAITHFUL' | transloco"
+    >{{ counts.FAITHFUL }}</span
+  >
+  ·
+  <span
+    class="text-warning"
+    [nbTooltip]="'quality.dataset-judge.verdicts.PARTIALLY_FAITHFUL' | transloco"
+    >{{ counts.PARTIALLY_FAITHFUL }}</span
+  >
+  ·
+  <span
+    class="text-danger"
+    [nbTooltip]="'quality.dataset-judge.verdicts.NOT_FAITHFUL' | transloco"
+    >{{ counts.NOT_FAITHFUL }}</span
+  >
+  @if (counts.NOT_EVALUABLE) { ·
+  <span
+    class="text-muted"
+    [nbTooltip]="'quality.dataset-judge.verdicts.NOT_EVALUABLE' | transloco"
+    >{{ counts.NOT_EVALUABLE }}</span
+  >
+  }
+</small>
+}

@@ -239,25 +239,3 @@ export const markedParser = new Marked({
   breaks: true,
   gfm: true
 });
-
-export const markedParserForDiff = new Marked({
-  async: false,
-  ...markedHighlight({
-    emptyLangClass: 'hljs',
-    langPrefix: 'hljs language-',
-    highlight(code, lang, info) {
-      const language = hljs.getLanguage(lang) ? lang : 'plaintext';
-      return hljs.highlight(code, { language }).value;
-    }
-  }),
-  hooks: {
-    postprocess: (html) =>
-      DOMPurify.sanitize(html, {
-        // Allow spans with class 'added' or 'removed' for diff highlighting, but no other classes or tags to minimize XSS risks
-        ADD_TAGS: ['span'],
-        ADD_ATTR: ['class']
-      })
-  },
-  breaks: true,
-  gfm: true
-});

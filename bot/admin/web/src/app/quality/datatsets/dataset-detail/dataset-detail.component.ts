@@ -1,9 +1,29 @@
 import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChildren } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { forkJoin, of, Subject, takeUntil } from 'rxjs';
-import { filter, skip, switchMap, take } from 'rxjs/operators';
+import { catchError, filter, finalize, skip, switchMap, take } from 'rxjs/operators';
 import { BotConfigurationService } from '../../../core/bot-configuration.service';
-import { Dataset, DatasetQuestion, DatasetRun, DatasetRunAction, DatasetRunState } from '../models';
+import {
+  Dataset,
+  DatasetQuestion,
+  DatasetQuestionJudgement,
+  DatasetRun,
+  DatasetRunAction,
+  DatasetRunJudgement,
+  DatasetRunJudgementState,
+  DatasetRunState,
+  JudgeVerdict,
+  JudgementProbableCause
+} from '../models';
+import {
+  CONTEXT_COVERAGE_STATUS,
+  ContextCoverage,
+  contextCoverage,
+  contextCoverageCounts,
+  isAnswerUngrounded,
+  judgeFlagCount,
+  questionNeedsReview
+} from '../judge-utils';
 import { SettingsService } from '../../../core-nlp/settings.service';
 import { DialogService } from '../../../core-nlp/dialog.service';
 import { DatasetDetailSettingsDiffComponent, SettingsDiffCurrentTabs } from './settings-diff/settings-diff.component';
@@ -11,6 +31,7 @@ import { hasDiffExcluding } from '../../../shared/utils';
 import { DatasetsService } from '../services/datasets.service';
 import { DatePipe } from '@angular/common';
 import { TranslocoService } from '@jsverse/transloco';
+import { DatasetRunExportComponent } from './run-export/run-export.component';
 
 interface RunDiffFlags {
   statusDiff: boolean;
@@ -23,6 +44,19 @@ interface ActiveFilters {
   sourceDiff: boolean;
   typeDiff: boolean;
   questionDiff: boolean;
+  verdictDiff: boolean;
+}
+/** Filters on the judgement of run A, available without a comparison. */
+interface JudgeFilters {
+  notFaithful: boolean;
+  partial: boolean;
+  condensation: boolean;
+  toReview: boolean;
+  ungrounded: boolean;
+  incomplete: boolean;
+  noGroundTruth: boolean;
+  /** The essential facts of the ground truth were not all retrieved. */
+  notRetrieved: boolean;
 }
 
 @Component({
@@ -35,6 +69,8 @@ export class DatasetDetailComponent implements OnInit, AfterViewInit, OnDestroy 
   private readonly destroy$: Subject<boolean> = new Subject();
 
   loading: boolean = true;
+  /** The answers and judgements of the selected runs are loading (initial load or run switch). */
+  loadingEntries: boolean = false;
 
   dataset: Dataset;
 
@@ -60,8 +96,77 @@ export class DatasetDetailComponent implements OnInit, AfterViewInit, OnDestroy 
     statusDiff: false,
     sourceDiff: false,
     typeDiff: false,
-    questionDiff: false
+    questionDiff: false,
+    verdictDiff: false
   };
+
+  judgeFilters: JudgeFilters = {
+    notFaithful: false,
+    partial: false,
+    condensation: false,
+    toReview: false,
+    ungrounded: false,
+    incomplete: false,
+    noGroundTruth: false,
+    notRetrieved: false
+  };
+
+  /** Fold state applied to every question card by the "fold all / unfold all" button; cards start folded. */
+  allFolded: boolean = true;
+
+  currentJudgement: DatasetRunJudgement | null = null;
+  comparisonJudgement: DatasetRunJudgement | null = null;
+  private _currentJudgementByQuestionId = new Map<string, DatasetQuestionJudgement>();
+  private _comparisonJudgementByQuestionId = new Map<string, DatasetQuestionJudgement>();
+
+  readonly flagCount = judgeFlagCount;
+
+  currentQuestionJudgement(questionId: string): DatasetQuestionJudgement | null {
+    return this._currentJudgementByQuestionId.get(questionId) ?? null;
+  }
+
+  comparisonQuestionJudgement(questionId: string): DatasetQuestionJudgement | null {
+    return this.showComparison ? (this._comparisonJudgementByQuestionId.get(questionId) ?? null) : null;
+  }
+
+  /** The completed evaluation of a run card, if any. */
+  completedJudgement(judgement: DatasetRunJudgement | null): DatasetRunJudgement | null {
+    return judgement?.judgement.state === DatasetRunJudgementState.COMPLETED ? judgement : null;
+  }
+
+  probableCauseCounts(judgement: DatasetRunJudgement): { cause: JudgementProbableCause; count: number }[] {
+    const counts = judgement.judgement.stats.probableCauseCounts ?? ({} as Record<JudgementProbableCause, number>);
+    return Object.values(JudgementProbableCause)
+      .map((cause) => ({ cause, count: counts[cause] ?? 0 }))
+      .filter((entry) => entry.count > 0);
+  }
+
+  readonly coverageStatus = CONTEXT_COVERAGE_STATUS;
+
+  /** Questions of a judgement whose expected information was fully, partly or not retrieved, without the empty counts. */
+  contextCoverageSummary(judgement: DatasetRunJudgement): { coverage: ContextCoverage; count: number }[] {
+    const counts = contextCoverageCounts(judgement.questions ?? []);
+    return (['complete', 'partial', 'missing'] as ContextCoverage[])
+      .map((coverage) => ({ coverage, count: counts[coverage] }))
+      .filter((entry) => entry.count > 0);
+  }
+
+  judgeFlagsTooltip(judgement: DatasetRunJudgement): string {
+    const { groundTruthReviewNeeded, unsupportedExtraFacts, statusInconsistent } = judgement.judgement.stats;
+    return this.transloco.translate('quality.dataset-board-entry.judge_flags_tooltip', {
+      groundTruth: groundTruthReviewNeeded,
+      unsupported: unsupportedExtraFacts,
+      status: statusInconsistent
+    });
+  }
+
+  get anyJudgeFilterActive(): boolean {
+    return Object.values(this.judgeFilters).some(Boolean);
+  }
+
+  toggleAllFolded(): void {
+    this.allFolded = !this.allFolded;
+  }
 
   @ViewChildren('runsScrollA, runsScrollB') runsScrollContainers: QueryList<ElementRef<HTMLDivElement>>;
 
@@ -102,23 +207,51 @@ export class DatasetDetailComponent implements OnInit, AfterViewInit, OnDestroy 
 
   toggleAllFilters(): void {
     const next = !this.allFiltersActive;
-    this.filters = { statusDiff: next, sourceDiff: next, typeDiff: next, questionDiff: next };
+    this.filters = { statusDiff: next, sourceDiff: next, typeDiff: next, questionDiff: next, verdictDiff: next };
+  }
+
+  /** True when a filter that changes the displayed questions is active. */
+  get anyQuestionFilterActive(): boolean {
+    return this.anyJudgeFilterActive || (this.anyFilterActive && this.showComparison && !!this.comparisonRun);
   }
 
   get filteredQuestions(): DatasetQuestion[] {
     if (!this.dataset?.questions) return [];
-    if (!this.anyFilterActive || !this.showComparison) return this.dataset.questions;
+    return this.dataset.questions.filter((q) => this._passesJudgeFilters(q) && this._passesDiffFilters(q));
+  }
 
-    return this.dataset.questions.filter((q) => {
-      const flags = this._diffFlagsByQuestionId.get(q.id);
-      if (!flags) return false;
-      return (
-        (this.filters.statusDiff && flags.statusDiff) ||
-        (this.filters.sourceDiff && flags.sourceDiff) ||
-        (this.filters.typeDiff && flags.typeDiff) ||
-        (this.filters.questionDiff && flags.questionDiff)
-      );
-    });
+  private _passesJudgeFilters(question: DatasetQuestion): boolean {
+    if (!this.anyJudgeFilterActive) return true;
+    const judgement = this._currentJudgementByQuestionId.get(question.id);
+    if (!judgement) return false;
+    return (
+      (this.judgeFilters.notFaithful && judgement.verdict === JudgeVerdict.NOT_FAITHFUL) ||
+      (this.judgeFilters.partial && judgement.verdict === JudgeVerdict.PARTIALLY_FAITHFUL) ||
+      (this.judgeFilters.condensation && (judgement.condensationIssue || judgement.condensationFallback)) ||
+      (this.judgeFilters.toReview && questionNeedsReview(judgement)) ||
+      (this.judgeFilters.ungrounded && isAnswerUngrounded(judgement)) ||
+      (this.judgeFilters.incomplete && !!judgement.incompleteAnswer) ||
+      (this.judgeFilters.noGroundTruth && !!judgement.groundTruthMissing) ||
+      (this.judgeFilters.notRetrieved && ['partial', 'missing'].includes(contextCoverage(judgement)))
+    );
+  }
+
+  private _passesDiffFilters(question: DatasetQuestion): boolean {
+    if (!this.anyFilterActive || !this.showComparison || !this.comparisonRun) return true;
+    const flags = this._diffFlagsByQuestionId.get(question.id);
+    return (
+      (this.filters.statusDiff && !!flags?.statusDiff) ||
+      (this.filters.sourceDiff && !!flags?.sourceDiff) ||
+      (this.filters.typeDiff && !!flags?.typeDiff) ||
+      (this.filters.questionDiff && !!flags?.questionDiff) ||
+      (this.filters.verdictDiff && this._hasVerdictDiff(question.id))
+    );
+  }
+
+  private _hasVerdictDiff(questionId: string): boolean {
+    const verdictA = this._currentJudgementByQuestionId.get(questionId)?.verdict;
+    const verdictB = this._comparisonJudgementByQuestionId.get(questionId)?.verdict;
+    return !!verdictA && !!verdictB && verdictA !== verdictB;
   }
 
   // ── Scroll arrow helpers ──────────────────────────────────────────────────
@@ -252,16 +385,33 @@ export class DatasetDetailComponent implements OnInit, AfterViewInit, OnDestroy 
   fetchRunEntries(): void {
     if (!this.currentRun) return;
 
+    const latestJudgement = (run: DatasetRun | null) =>
+      run ? this.datasetsService.getLatestRunJudgement(this.dataset.id, run.id).pipe(catchError(() => of(null))) : of(null);
+
+    this.loadingEntries = true;
     forkJoin({
       current: this.datasetsService.getRunActions(this.dataset.id, this.currentRun.id),
-      comparison: this.comparisonRun ? this.datasetsService.getRunActions(this.dataset.id, this.comparisonRun.id) : of([])
+      comparison: this.comparisonRun ? this.datasetsService.getRunActions(this.dataset.id, this.comparisonRun.id) : of([]),
+      currentJudgement: latestJudgement(this.currentRun),
+      comparisonJudgement: latestJudgement(this.comparisonRun)
     })
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(({ current, comparison }) => {
+      .pipe(
+        finalize(() => (this.loadingEntries = false)),
+        takeUntil(this.destroy$)
+      )
+      .subscribe(({ current, comparison, currentJudgement, comparisonJudgement }) => {
         this.currentRunActions = current as DatasetRunAction[];
         this.comparisonRunActions = comparison as DatasetRunAction[];
         this._diffFlagsByQuestionId = this._buildDiffFlags(this.currentRunActions, this.comparisonRunActions);
+        this.currentJudgement = currentJudgement;
+        this.comparisonJudgement = comparisonJudgement;
+        this._currentJudgementByQuestionId = this._indexJudgement(currentJudgement);
+        this._comparisonJudgementByQuestionId = this._indexJudgement(comparisonJudgement);
       });
+  }
+
+  private _indexJudgement(judgement: DatasetRunJudgement | null): Map<string, DatasetQuestionJudgement> {
+    return new Map((judgement?.questions ?? []).map((question) => [question.questionId, question]));
   }
 
   selectCurrentRun(run: DatasetRun): void {
@@ -295,6 +445,23 @@ export class DatasetDetailComponent implements OnInit, AfterViewInit, OnDestroy 
       date: date
     });
     return run.note ? `${run.note} — ${description}` : description;
+  }
+
+  /** Answer type and RAG status counters of a run, without the empty ones. */
+  runStatusCounters(run: DatasetRun): { key: string; count: number }[] {
+    const stats = run.stats;
+    const statuses = stats.ragAnswerStatusCounts;
+    const counters: [string, number][] = [
+      ['intent_label', stats.nonRagAnswers],
+      ['small_talk_label', statuses.small_talk],
+      ['found_in_context_label', statuses.found_in_context],
+      ['not_found_in_context_label', statuses.not_found_in_context],
+      ['human_escalation_label', statuses.human_escalation],
+      ['out_of_scope_label', statuses.out_of_scope],
+      ['injection_attempt_label', statuses.injection_attempt],
+      ['technical_error_label', statuses.technical_error]
+    ];
+    return counters.filter(([, count]) => count > 0).map(([key, count]) => ({ key: 'quality.dataset-detail.' + key, count }));
   }
 
   getRunDuration(run: DatasetRun): string {
@@ -399,6 +566,19 @@ export class DatasetDetailComponent implements OnInit, AfterViewInit, OnDestroy 
     });
   }
 
+  /** Export run A (never the comparison run), preselecting the questions displayed by the filters. */
+  exportRun(): void {
+    this.dialogService.openDialog(DatasetRunExportComponent, {
+      context: {
+        dataset: this.dataset,
+        run: this.currentRun,
+        runActions: this.currentRunActions ?? [],
+        judgement: this.currentJudgement,
+        preselectedQuestionIds: this.anyQuestionFilterActive ? this.filteredQuestions.map((question) => question.id) : []
+      }
+    });
+  }
+
   hasPromptsDiff(): boolean {
     if (!this.comparisonRun) return false;
     return (
@@ -414,9 +594,10 @@ export class DatasetDetailComponent implements OnInit, AfterViewInit, OnDestroy 
     const current = this.currentRun.settingsSnapshot ?? {};
     const comparison = this.comparisonRun.settingsSnapshot ?? {};
     const excludedKeys = ['questionAnsweringPrompt', 'questionCondensingPrompt', 'indexSessionId'];
-    if (!current.documentCompressor || !comparison.documentCompressor) {
-      excludedKeys.push('documentCompressor');
-    }
+    // Recorded only by recent runs: absent on one side, they cannot be compared.
+    (['documentCompressor', 'businessRules'] as const)
+      .filter((key) => !current[key] || !comparison[key])
+      .forEach((key) => excludedKeys.push(key));
     return hasDiffExcluding(current, comparison, excludedKeys);
   }
 

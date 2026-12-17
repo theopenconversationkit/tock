@@ -1,0 +1,50 @@
+.run-export {
+  width: min(52rem, 90vw);
+  max-height: 90vh;
+}
+
+.question-list {
+  max-height: 50vh;
+  overflow-y: auto;
+  border: 1px solid var(--border-basic-color-3);
+  border-radius: 0.25rem;
+}
+
+.question-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+
+  &:not(:last-child) {
+    border-bottom: 1px solid var(--border-basic-color-2);
+  }
+
+  .question-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 0.875rem;
+  }
+}
+
+.verdict-pill {
+  padding: 0.1em 0.4em 0.2em;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+  &--success {
+    color: var(--color-success-hover);
+    background-color: var(--color-success-transparent-100);
+  }
+  &--warning {
+    color: var(--color-warning-hover);
+    background-color: var(--color-warning-transparent-200);
+  }
+  &--danger {
+    color: var(--color-danger-hover);
+    background-color: var(--color-danger-transparent-100);
+  }
+  &--basic {
+    color: var(--text-hint-color);
+    background-color: var(--background-basic-color-3);
+  }
+}

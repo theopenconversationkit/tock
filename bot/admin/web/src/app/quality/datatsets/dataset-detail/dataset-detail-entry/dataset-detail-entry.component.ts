@@ -1,18 +1,34 @@
-import { Component, ElementRef, inject, Input, OnChanges, SimpleChanges, ViewChild } from '@angular/core';
+import { Component, inject, Input, OnChanges, SimpleChanges } from '@angular/core';
 import {
+  ContextDiffResult,
   DatasetQuestion,
+  DatasetQuestionJudgement,
   DatasetRunAction,
   DatasetRunActionState,
   DatasetRunActionDisplayState,
+  SourceContextNote,
   SourcesDiffResult,
   SourceInfos
 } from '../../models';
+import {
+  CONTEXT_COVERAGE_STATUS,
+  JUDGE_VERDICT_STATUS,
+  answerGroundingStatus,
+  contextCoverage,
+  judgeVerdictLabelKey,
+  ragAnswerStatusLevel,
+  subQuestionCoverage
+} from '../../judge-utils';
 import { DialogReport } from '../../../../shared/model/dialog-data';
-import { MarkdownDiffService } from '../../services/markdown-diff.service';
-import { markedParserForDiff } from '../../../../shared/utils/markup.utils';
+import { markedParser } from '../../../../shared/utils/markup.utils';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { EventType } from '../../../../core/model/configuration';
 import { TranslocoService } from '@jsverse/transloco';
+
+interface RetrievedContext {
+  documents: { content?: string; metadata?: SourceInfos['metadata'] }[];
+  usageByChunk: Map<string, { reason?: string | null }>;
+}
 
 @Component({
     selector: 'tock-dataset-detail-entry',
@@ -24,16 +40,39 @@ export class DatasetDetailEntryComponent implements OnChanges {
   readonly DatasetRunActionDisplayState = DatasetRunActionDisplayState;
 
   loading: boolean = true;
-  folded: boolean = false;
-  isCollapsed: boolean = true;
-  showToggleButton: boolean = false;
-  maxContentHeight = 300;
+  /** Cards start folded: the header carries what is needed to pick the ones to open. */
+  folded: boolean = true;
   truncateTitle: boolean = true;
   formatting: boolean = true;
 
   @Input() currentRunActions: DatasetRunAction[];
   @Input() comparisonRunActions: DatasetRunAction[];
   @Input() question: DatasetQuestion;
+  @Input() currentJudgement: DatasetQuestionJudgement | null = null;
+  @Input() comparisonJudgement: DatasetQuestionJudgement | null = null;
+  @Input() currentJudgePromptVersion: number | null = null;
+  @Input() comparisonJudgePromptVersion: number | null = null;
+
+  /** "Fold all / unfold all" of the detail page; overrides the state set on this card. */
+  @Input() set foldAll(foldAll: boolean) {
+    this.folded = foldAll;
+  }
+
+  readonly verdictStatus = JUDGE_VERDICT_STATUS;
+  readonly verdictLabelKey = judgeVerdictLabelKey;
+  readonly groundingStatus = answerGroundingStatus;
+  readonly coverage = contextCoverage;
+  readonly coverageStatus = CONTEXT_COVERAGE_STATUS;
+  readonly subQuestions = subQuestionCoverage;
+  readonly answerStatusLevel = ragAnswerStatusLevel;
+
+  /** Status of the RAG answer of each run (found_in_context, not_found_in_context...), null for a non RAG answer. */
+  currentAnswerStatus: string | null = null;
+  comparisonAnswerStatus: string | null = null;
+
+  get hasJudgement(): boolean {
+    return !!this.currentJudgement || !!this.comparisonJudgement;
+  }
 
   currentAction: DatasetRunAction | null = null;
   comparisonAction: DatasetRunAction | null = null;
@@ -49,6 +88,19 @@ export class DatasetDetailEntryComponent implements OnChanges {
 
   // Computed once per ngOnChanges — null when no comparison or sources are not RAG
   sourceDiff: SourcesDiffResult | null = null;
+
+  /** Chunks retrieved by one run only (null without comparison or retrieval debug data). */
+  contextDiff: ContextDiffResult | null = null;
+  private _sourceNotes = new Map<SourceInfos, SourceContextNote>();
+
+  /** True when the header shows the indicators of a run. */
+  get hasRunPills(): boolean {
+    return (
+      !!this.currentAnswerStatus ||
+      !!this.currentJudgement?.verdict ||
+      (!!this.comparisonAction && (!!this.comparisonAnswerStatus || !!this.comparisonJudgement?.verdict))
+    );
+  }
 
   actionTypeTransition: string | null = null;
 
@@ -67,9 +119,6 @@ export class DatasetDetailEntryComponent implements OnChanges {
    */
   questionDiverges: boolean | null = null;
 
-  @ViewChild('hideableContainer') hideableContainer!: ElementRef;
-
-  private readonly diffService = inject(MarkdownDiffService);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly transloco = inject(TranslocoService);
 
@@ -84,12 +133,17 @@ export class DatasetDetailEntryComponent implements OnChanges {
     this.currentActionDisplayState = this._computeDisplayState(this.currentAction);
     this.comparisonActionDisplayState = this._computeDisplayState(this.comparisonAction);
 
+    this.currentAnswerStatus = this._answerStatus(this.currentAction);
+    this.comparisonAnswerStatus = this._answerStatus(this.comparisonAction);
+
     this.currentAnnotationDialog = this._buildAnnotationDialog(this.currentAction);
     this.comparisonAnnotationDialog = this._buildAnnotationDialog(this.comparisonAction);
 
     // Compute source diff synchronously — exposed as a property so the template
     // never triggers recalculation on its own during change detection cycles.
     this.sourceDiff = this._computeSourceDiff();
+
+    this.contextDiff = this._computeContextDiff();
 
     const [currentOrdered, comparisonOrdered] = this._computeSourceOrder();
     this.currentFootnotesOrdered = currentOrdered;
@@ -98,7 +152,7 @@ export class DatasetDetailEntryComponent implements OnChanges {
     this.actionTypeTransition = this._computeActionTypeTransition();
     this.questionDiverges = this._computeQuestionDiverges();
 
-    this._generateAnswerDiff();
+    this._renderAnswers();
   }
 
   switchTruncateTitle(): void {
@@ -109,15 +163,8 @@ export class DatasetDetailEntryComponent implements OnChanges {
     this.formatting = !this.formatting;
   }
 
-  // ── Content height toggle ─────────────────────────────────────────────────
-
-  toggleCollapse(): void {
-    this.isCollapsed = !this.isCollapsed;
-  }
-
-  checkContentHeight(): void {
-    if (!this.hideableContainer?.nativeElement) return;
-    this.showToggleButton = this.hideableContainer.nativeElement.scrollHeight > this.maxContentHeight;
+  toggleFolded(): void {
+    this.folded = !this.folded;
   }
 
   // ── Source diff helpers (template-facing, read-only) ──────────────────────
@@ -150,6 +197,33 @@ export class DatasetDetailEntryComponent implements OnChanges {
 
   showSourceDetail(source: SourceInfos): void {
     source._detail = !source._detail;
+  }
+
+  sourceNote(source: SourceInfos): SourceContextNote | null {
+    return this._sourceNotes.get(source) ?? null;
+  }
+
+  /** The parts of the question the answer of a run leaves unaddressed. */
+  subQuestionsTooltip(judgement: DatasetQuestionJudgement): string {
+    const coverage = subQuestionCoverage(judgement);
+    const tooltip = this.transloco.translate('quality.dataset-detail-entry.sub_questions_tooltip', {
+      addressed: coverage?.addressed,
+      total: coverage?.total
+    });
+    const unaddressed = (judgement.output?.subQuestions ?? []).filter((subQuestion) => !subQuestion.addressedByAnswer);
+    if (!unaddressed.length) return tooltip;
+    const list = unaddressed.map((subQuestion) => `« ${subQuestion.subQuestion} »`).join(' ; ');
+    return `${tooltip} ${this.transloco.translate('quality.dataset-detail-entry.sub_questions_unaddressed', { list })}`;
+  }
+
+  contextDiffTooltip(context: ContextDiffResult): string {
+    const tooltip = this.transloco.translate('quality.dataset-detail-entry.context_diff_tooltip', {
+      added: context.added,
+      removed: context.removed
+    });
+    return context.approximate
+      ? `${tooltip} ${this.transloco.translate('quality.dataset-detail-entry.context_diff_approximate_tooltip')}`
+      : tooltip;
   }
 
   // ── Action type label ─────────────────────────────────────────────────────
@@ -185,25 +259,19 @@ export class DatasetDetailEntryComponent implements OnChanges {
     return qA.trim() !== qB.trim();
   }
 
-  private async _generateAnswerDiff(): Promise<void> {
+  private _renderAnswers(): void {
     try {
-      const currentText = this.currentAction?.action?.message?.text;
-      const comparisonText = this.comparisonAction?.action?.message?.text;
-
-      if (currentText && comparisonText) {
-        const result = await this.diffService.diff(currentText, comparisonText);
-        this.currentActionAnswer = this.sanitizer.bypassSecurityTrustHtml(markedParserForDiff.parse(result.textA) as string);
-        this.comparisonActionAnswer = this.sanitizer.bypassSecurityTrustHtml(markedParserForDiff.parse(result.textB) as string);
-      } else if (currentText) {
-        this.currentActionAnswer = this.sanitizer.bypassSecurityTrustHtml(markedParserForDiff.parse(currentText) as string);
-      }
+      this.currentActionAnswer = this._renderMarkdown(this.currentAction?.action?.message?.text);
+      this.comparisonActionAnswer = this._renderMarkdown(this.comparisonAction?.action?.message?.text);
     } catch (err) {
-      console.error('Failed to generate answer diff', err);
+      console.error('Failed to render answers', err);
     } finally {
       this.loading = false;
-      // Defer height check to the next tick so the DOM reflects the new content
-      setTimeout(() => this.checkContentHeight());
     }
+  }
+
+  private _renderMarkdown(text: string | null | undefined): SafeHtml | null {
+    return text ? this.sanitizer.bypassSecurityTrustHtml(markedParser.parse(text) as string) : null;
   }
 
   private _computeSourceDiff(): SourcesDiffResult | null {
@@ -283,6 +351,60 @@ export class DatasetDetailEntryComponent implements OnChanges {
     return { added, modified, removed };
   }
 
+  /**
+   * Compares the chunks retrieved for both runs (the context given to the answering LLM, after the compressor),
+   * independently of the sources the answers cite, and explains each source cited by one run only:
+   * absent from the context of the other run, or retrieved there but dismissed by its answering LLM.
+   * Chunks are matched by id within one indexing session, by document title and chunk index across sessions.
+   */
+  private _computeContextDiff(): ContextDiffResult | null {
+    this._sourceNotes = new Map();
+    const contextA = this._retrievedContext(this.currentAction);
+    const contextB = this._retrievedContext(this.comparisonAction);
+    if (!this.comparisonAction || !contextA || !contextB) return null;
+
+    const sessions = new Set(
+      [...contextA.documents, ...contextB.documents].map((document) => document.metadata?.index_session_id).filter(Boolean)
+    );
+    const approximate = sessions.size > 1;
+    const keyOf = (metadata: SourceInfos['metadata']): string | null => {
+      if (!metadata?.chunk) return null;
+      return approximate ? `${metadata.title}#${metadata.chunk}` : `${metadata.id}:${metadata.chunk}`;
+    };
+    const index = (context: RetrievedContext) =>
+      new Map(context.documents.map((document) => [keyOf(document.metadata), document] as const).filter(([key]) => key !== null));
+    const documentsA = index(contextA);
+    const documentsB = index(contextB);
+
+    const note = (source: SourceInfos, otherDocuments: Map<string, any>, otherContext: RetrievedContext, side: 'A' | 'B') => {
+      const key = keyOf(source.metadata);
+      if (!key) return;
+      const document = otherDocuments.get(key);
+      if (!document) {
+        this._sourceNotes.set(source, { key: 'source_not_in_other_context', side, reason: null });
+        return;
+      }
+      const usage = otherContext.usageByChunk.get(`${document.metadata?.id}:${document.metadata?.chunk}`);
+      this._sourceNotes.set(source, { key: 'source_dismissed_in_other', side, reason: usage?.reason ?? null });
+    };
+    this.sourceDiff?.added.forEach((source) => note(source, documentsB, contextB, 'B'));
+    this.sourceDiff?.removed.forEach((source) => note(source, documentsA, contextA, 'A'));
+
+    const added = [...documentsA.keys()].filter((key) => !documentsB.has(key)).length;
+    const removed = [...documentsB.keys()].filter((key) => !documentsA.has(key)).length;
+    return added || removed ? { added, removed, approximate } : null;
+  }
+
+  /** The chunks given to the answering LLM of a RAG answer, and what it reported about their use. */
+  private _retrievedContext(runAction: DatasetRunAction | null): RetrievedContext | null {
+    const debug = runAction?.action?.metadata?.isGenAiRagAnswer ? runAction.action.ragDebug : null;
+    if (!debug?.documents) return null;
+    return {
+      documents: debug.documents,
+      usageByChunk: new Map((debug.answer?.context_usage ?? []).map((usage: any) => [usage.chunk, usage]))
+    };
+  }
+
   private _computeActionTypeTransition(): string | null {
     if (!this.comparisonAction || !this.currentAction) return null;
 
@@ -304,6 +426,11 @@ export class DatasetDetailEntryComponent implements OnChanges {
   private _buildAnnotationDialog(runAction: DatasetRunAction | null): DialogReport | null {
     if (!runAction?.dialogId || !runAction.action) return null;
     return { id: runAction.dialogId, actions: [runAction.action] } as unknown as DialogReport;
+  }
+
+  private _answerStatus(runAction: DatasetRunAction | null): string | null {
+    if (!runAction?.action?.metadata?.isGenAiRagAnswer) return null;
+    return runAction.action.ragDebug?.answer?.status ?? null;
   }
 
   private _computeDisplayState(action: DatasetRunAction | null): DatasetRunActionDisplayState | null {

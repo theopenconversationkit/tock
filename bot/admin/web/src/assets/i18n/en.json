@@ -129,6 +129,7 @@
     "rag-exclusions": "Sentences Rag exclusions",
     "compressor-settings": "Compressor settings",
     "sentence-generation-settings": "Sentence generation settings",
+    "judge-settings": "Dataset judge settings",
     "observability-settings": "Observability settings",
     "vector-db-settings": "Vector DB settings",
     "playground": "Playground",

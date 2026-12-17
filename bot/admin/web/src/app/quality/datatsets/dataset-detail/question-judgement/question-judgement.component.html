@@ -1,0 +1,210 @@
+@if (judgement) {
+<div class="judgement">
+  <div
+    class="judgement-header pointer"
+    (click)="toggle()"
+  >
+    <span class="judgement-label">{{ 'quality.dataset-judge.judge_label' | transloco }}</span>
+    @if (judgement.state === JudgementState.COMPLETED && judgement.verdict) {
+    <span
+      class="verdict-pill"
+      [ngClass]="'verdict-pill--' + verdictStatus[judgement.verdict]"
+      >{{ verdictLabelKey(judgement) | transloco }}</span
+    >
+    } @else {
+    <span
+      class="verdict-pill verdict-pill--basic"
+      [class.text-danger]="judgement.state === JudgementState.FAILED"
+      >{{ 'quality.dataset-judge.question_states.' + judgement.state | transloco }}</span
+    >
+    }
+    <span
+      class="judgement-summary ellipsis"
+      [nbTooltip]="summary"
+      >{{ summary }}</span
+    >
+    @if (judgement.groundTruthReviewNeeded) {
+    <span
+      class="flag flag--info"
+      [nbTooltip]="'quality.dataset-judge.flags.ground_truth_review' | transloco"
+      >⚑ GT</span
+    >
+    } @if (judgement.unsupportedExtraFacts) {
+    <span
+      class="flag flag--danger"
+      [nbTooltip]="'quality.dataset-judge.flags.unsupported_facts' | transloco"
+      >⚑</span
+    >
+    }
+    <nb-icon
+      class="ml-auto"
+      [icon]="unfolded ? 'chevron-up' : 'chevron-down'"
+    ></nb-icon>
+  </div>
+
+  @if (unfolded) {
+  <div class="judgement-detail font-size-small">
+    @if (judgement.output; as output) {
+    <!-- Parts of the user question, as split by the judge -->
+    @if (output.subQuestions?.length > 1 || unaddressedSubQuestions.length) {
+    <div class="section">
+      <div
+        class="section-title d-flex"
+        [class.text-warning]="unaddressedSubQuestions.length"
+      >
+        <span class="flex-grow-1">{{ 'quality.dataset-judge.sub_questions' | transloco }}</span>
+        <span class="sub-question-column">{{ 'quality.dataset-judge.sub_question_answer' | transloco }}</span>
+        @if (!judgement.groundTruthMissing) {
+        <span class="sub-question-column">{{ 'quality.dataset-judge.sub_question_ground_truth' | transloco }}</span>
+        }
+      </div>
+      @for (subQuestion of output.subQuestions; track $index) {
+      <div class="fact">
+        <span
+          class="flex-grow-1"
+          [class.text-warning]="!subQuestion.addressedByAnswer"
+          >{{ subQuestion.subQuestion }}</span
+        >
+        <span class="sub-question-column">
+          <nb-icon
+            [icon]="subQuestion.addressedByAnswer ? 'check-circle' : 'dash-circle'"
+            [ngClass]="subQuestion.addressedByAnswer ? 'text-success' : 'text-warning'"
+            [nbTooltip]="(subQuestion.addressedByAnswer ? 'quality.dataset-judge.addressed_by_answer' : 'quality.dataset-judge.not_addressed_by_answer') | transloco"
+          ></nb-icon>
+        </span>
+        @if (!judgement.groundTruthMissing) {
+        <span class="sub-question-column">
+          <nb-icon
+            [icon]="subQuestion.addressedByGroundTruth ? 'check-circle' : 'dash-circle'"
+            [ngClass]="subQuestion.addressedByGroundTruth ? 'text-success' : 'text-muted'"
+            [nbTooltip]="(subQuestion.addressedByGroundTruth ? 'quality.dataset-judge.addressed_by_ground_truth' : 'quality.dataset-judge.not_addressed_by_ground_truth') | transloco"
+          ></nb-icon>
+        </span>
+        }
+      </div>
+      }
+    </div>
+    }
+    @if (judgement.groundTruthMissing) {
+    <!-- Without ground truth, every fact of the answer is an extra fact: show them all with their grounding -->
+    <div class="section">
+      <div class="section-title">{{ 'quality.dataset-judge.answer_facts' | transloco }}</div>
+      @for (fact of output.extraFactsInAnswer; track $index) {
+      <div class="fact">
+        <nb-icon
+          [icon]="fact.inContext ? 'check-circle' : 'exclamation-triangle'"
+          [ngClass]="fact.inContext ? 'text-success' : 'text-danger'"
+          [nbTooltip]="(fact.inContext ? 'quality.dataset-judge.in_context' : 'quality.dataset-judge.not_in_context') | transloco"
+        ></nb-icon>
+        <span [class.text-danger]="!fact.inContext">{{ fact.fact }}</span>
+      </div>
+      } @empty {
+      <div class="text-muted">{{ 'quality.dataset-judge.no_answer_fact' | transloco }}</div>
+      }
+    </div>
+    } @else {
+    <!-- Ground truth facts -->
+    <div class="section">
+      <div class="section-title">{{ 'quality.dataset-judge.ground_truth_facts' | transloco }}</div>
+      @for (fact of output.groundTruthFacts; track $index) {
+      <div class="fact">
+        <nb-icon
+          [icon]="factIcon(fact)"
+          [ngClass]="factStatusClass(fact)"
+          [nbTooltip]="'quality.dataset-judge.fact_status.' + fact.status | transloco"
+        ></nb-icon>
+        <span
+          class="fact-text"
+          [class.font-weight-bold]="fact.importance === 'essential'"
+          >{{ fact.fact }}</span
+        >
+        <span class="fact-qualifiers text-muted">
+          {{ 'quality.dataset-judge.importance.' + fact.importance | transloco }} ·
+          <span
+            [class.text-danger]="!fact.inContext && fact.importance === 'essential'"
+            [nbTooltip]="(fact.inContext ? 'quality.dataset-judge.in_context_tooltip' : 'quality.dataset-judge.not_in_context_tooltip') | transloco"
+            >{{ (fact.inContext ? 'quality.dataset-judge.in_context' : 'quality.dataset-judge.not_in_context') | transloco }}</span
+          >
+        </span>
+      </div>
+      } @empty {
+      <div class="text-muted">{{ 'quality.dataset-judge.no_fact' | transloco }}</div>
+      }
+    </div>
+
+    @if (unsupportedExtraFacts.length) {
+    <div class="section">
+      <div class="section-title text-danger">{{ 'quality.dataset-judge.unsupported_extra_facts' | transloco }}</div>
+      @for (fact of unsupportedExtraFacts; track $index) {
+      <div class="fact text-danger">
+        <nb-icon icon="exclamation-triangle"></nb-icon>
+        {{ fact.fact }}
+      </div>
+      }
+    </div>
+    }
+    }
+
+    <!-- Condensation -->
+    <div class="section">
+      <div class="section-title">{{ 'quality.dataset-judge.condensation' | transloco }}</div>
+      @if (judgement.condensationFallback) {
+      <div class="text-warning">{{ 'quality.dataset-judge.condensation_fallback' | transloco }}</div>
+      } @else {
+      <div [ngClass]="output.condensationCheck.result === 'issue' ? 'text-warning' : 'text-success'">
+        {{ 'quality.dataset-judge.condensation_results.' + output.condensationCheck.result | transloco }}
+        @for (issue of output.condensationCheck.issues; track issue) {
+        <span class="issue-tag">{{ 'quality.dataset-judge.condensation_issues.' + issue | transloco }}</span>
+        }
+      </div>
+      <div class="text-muted">{{ output.condensationCheck.explanation }}</div>
+      } @if (judgement.condensingRawOutput) {
+      <details class="mt-1">
+        <summary class="text-muted pointer">{{ 'quality.dataset-judge.condensing_raw_output' | transloco }}</summary>
+        <pre class="raw-output">{{ judgement.condensingRawOutput }}</pre>
+      </details>
+      }
+    </div>
+
+    <!-- Status -->
+    <div class="section">
+      <div class="section-title">{{ 'quality.dataset-judge.status_check' | transloco }}</div>
+      <div [ngClass]="output.statusCheck.result === 'inconsistent' ? 'text-danger' : 'text-muted'">
+        {{ 'quality.dataset-judge.status_results.' + output.statusCheck.result | transloco }} — {{ output.statusCheck.explanation }}
+      </div>
+    </div>
+
+    @if (output.conclusions.polarityIssue) {
+    <div class="section text-warning">{{ 'quality.dataset-judge.flags.polarity' | transloco }}</div>
+    }
+
+    <!-- Justification -->
+    <div class="section">
+      <div class="section-title">{{ 'quality.dataset-judge.justification' | transloco }}</div>
+      <div>{{ output.justification }}</div>
+    </div>
+    } @else if (judgement.error) {
+    <div class="section text-danger">{{ judgement.error }}</div>
+    }
+
+    <div class="d-flex gap-05 align-items-center text-muted mt-1">
+      @if (promptVersion) {
+      <span>{{ 'quality.dataset-judge.prompt_version' | transloco: { version: promptVersion } }}</span>
+      } @if (judgement.rawOutput) {
+      <button
+        nbButton
+        ghost
+        size="tiny"
+        (click)="showRawOutput = !showRawOutput"
+      >
+        {{ 'quality.dataset-judge.raw_output' | transloco }}
+      </button>
+      }
+    </div>
+    @if (showRawOutput && judgement.rawOutput) {
+    <pre class="raw-output">{{ rawOutputText }}</pre>
+    }
+  </div>
+  }
+</div>
+}

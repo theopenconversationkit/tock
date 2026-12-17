@@ -21,8 +21,12 @@ import ai.tock.bot.admin.annotation.BotAnnotation
 import ai.tock.bot.admin.annotation.BotAnnotationEventComment
 import ai.tock.bot.admin.annotation.BotAnnotationState
 import ai.tock.bot.admin.bot.BotApplicationConfiguration
+import ai.tock.bot.admin.bot.businessrules.BotBusinessRulesConfiguration
+import ai.tock.bot.admin.bot.businessrules.BotBusinessRulesConfigurationDAO
+import ai.tock.bot.admin.bot.businessrules.BotBusinessRulesLexiconGroup
 import ai.tock.bot.admin.bot.compressor.BotDocumentCompressorConfiguration
 import ai.tock.bot.admin.bot.compressor.BotDocumentCompressorConfigurationDAO
+import ai.tock.bot.admin.bot.judge.BotJudgeConfigurationDAO
 import ai.tock.bot.admin.bot.rag.BotRAGConfiguration
 import ai.tock.bot.admin.bot.rag.BotRAGConfigurationDAO
 import ai.tock.bot.admin.dataset.Dataset
@@ -30,6 +34,7 @@ import ai.tock.bot.admin.dataset.DatasetDAO
 import ai.tock.bot.admin.dataset.DatasetQuestion
 import ai.tock.bot.admin.dataset.DatasetRun
 import ai.tock.bot.admin.dataset.DatasetRunDAO
+import ai.tock.bot.admin.dataset.DatasetRunJudgementDAO
 import ai.tock.bot.admin.dataset.DatasetRunQuestionResult
 import ai.tock.bot.admin.dataset.DatasetRunQuestionResultState
 import ai.tock.bot.admin.dataset.DatasetRunState
@@ -107,6 +112,9 @@ class DatasetServiceTest : AbstractTest() {
         private val dialogReportDAO: DialogReportDAO = mockk(relaxed = false)
         private val evaluationSampleDAO: EvaluationSampleDAO = mockk(relaxed = false)
         private val evaluationDAO: EvaluationDAO = mockk(relaxed = false)
+        private val judgeConfigurationDAO: BotJudgeConfigurationDAO = mockk()
+        private val businessRulesConfigurationDAO: BotBusinessRulesConfigurationDAO = mockk()
+        private val judgementDAO: DatasetRunJudgementDAO = mockk()
 
         init {
             tockInternalInjector = KodeinInjector()
@@ -114,8 +122,11 @@ class DatasetServiceTest : AbstractTest() {
                 Kodein.Module(allowSilentOverride = true) {
                     bind<DatasetDAO>() with singleton { datasetDAO }
                     bind<DatasetRunDAO>() with singleton { datasetRunDAO }
+                    bind<BotJudgeConfigurationDAO>() with singleton { judgeConfigurationDAO }
+                    bind<DatasetRunJudgementDAO>() with singleton { judgementDAO }
                     bind<BotRAGConfigurationDAO>() with singleton { ragConfigurationDAO }
                     bind<BotDocumentCompressorConfigurationDAO>() with singleton { documentCompressorConfigurationDAO }
+                    bind<BotBusinessRulesConfigurationDAO>() with singleton { businessRulesConfigurationDAO }
                     bind<DialogReportDAO>() with singleton { dialogReportDAO }
                     bind<EvaluationSampleDAO>() with singleton { evaluationSampleDAO }
                     bind<EvaluationDAO>() with singleton { evaluationDAO }
@@ -133,6 +144,11 @@ class DatasetServiceTest : AbstractTest() {
     fun prepareAnswerCache() {
         every { datasetRunDAO.updateQuestionResultAnswer(any()) } returns Unit
         every { documentCompressorConfigurationDAO.findByNamespaceAndBotId(NAMESPACE, BOT_ID) } returns null
+        every { judgeConfigurationDAO.findByNamespaceAndBotId(any(), any()) } returns null
+        every { businessRulesConfigurationDAO.findByNamespaceAndBotId(any(), any()) } returns null
+        every { judgementDAO.getLatestJudgementByRunId(any()) } returns null
+        every { judgementDAO.getLatestJudgementsByRunIds(any()) } returns emptyList()
+        every { judgementDAO.getQuestionJudgementSummaries(any()) } returns emptyList()
     }
 
     @AfterEach
@@ -244,7 +260,13 @@ class DatasetServiceTest : AbstractTest() {
         assertEquals(restConfiguration._id, savedRun.botApplicationConfigurationId)
         assertEquals(Locale.forLanguageTag("fr"), savedRun.language)
         assertEquals(USER, savedRun.startedBy)
-        assertEquals(mapOf("documentCompressor" to mapOf("enabled" to false)), savedRun.settingsSnapshot)
+        assertEquals(
+            mapOf(
+                "documentCompressor" to mapOf("enabled" to false),
+                "businessRules" to mapOf("coveredTopics" to emptyList<String>(), "excludedTopics" to emptyList<String>(), "lexiconGroups" to emptyList<String>()),
+            ),
+            savedRun.settingsSnapshot,
+        )
 
         val savedQuestionResults = questionResultsSlot.captured
         assertEquals(dataset.questions.size, savedQuestionResults.size)
@@ -318,6 +340,39 @@ class DatasetServiceTest : AbstractTest() {
 
         assertEquals(snapshot, reloaded.runs.single().settingsSnapshot)
         verify(exactly = 1) { documentCompressorConfigurationDAO.findByNamespaceAndBotId(NAMESPACE, BOT_ID) }
+    }
+
+    @Test
+    fun `createRun snapshots the business rules injected into the answering prompt`() {
+        val dataset = newDataset()
+        val savedRun = slot<DatasetRun>()
+        every { datasetDAO.getDatasetById(any()) } returns dataset
+        every { datasetRunDAO.getActiveRunsByDatasetId(dataset._id) } returns emptyList()
+        every { applicationConfigurationDAO.getConfigurationsByNamespaceAndBotId(NAMESPACE, BOT_ID) } returns listOf(newRestConfiguration())
+        every { ragConfigurationDAO.findByNamespaceAndBotId(NAMESPACE, BOT_ID) } returns null
+        every { businessRulesConfigurationDAO.findByNamespaceAndBotId(NAMESPACE, BOT_ID) } returns
+            BotBusinessRulesConfiguration(
+                _id = newId(),
+                namespace = NAMESPACE,
+                botId = BOT_ID,
+                coveredTopics = listOf("Monitoring"),
+                excludedTopics = listOf("Legal advice"),
+                lexiconGroups = listOf(BotBusinessRulesLexiconGroup(1, listOf("k8s", "Kubernetes"))),
+            )
+        every { datasetRunDAO.saveRun(capture(savedRun)) } answers { savedRun.captured }
+        every { datasetRunDAO.saveQuestionResults(any()) } returns Unit
+        every { datasetRunDAO.getQuestionResultsByRunId(any()) } returns emptyList()
+
+        DatasetService.createRun(NAMESPACE, BOT_ID, dataset._id.toString(), DatasetRunCreateRequest(language = "fr"), USER)
+
+        assertEquals(
+            mapOf(
+                "coveredTopics" to listOf("Monitoring"),
+                "excludedTopics" to listOf("Legal advice"),
+                "lexiconGroups" to listOf(listOf("k8s", "Kubernetes")),
+            ),
+            savedRun.captured.settingsSnapshot["businessRules"],
+        )
     }
 
     @Test

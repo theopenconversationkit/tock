@@ -14,6 +14,7 @@
 #
 """Module for Response Models"""
 
+from enum import Enum
 from typing import Any, Optional
 
 from pydantic import BaseModel, Field
@@ -26,6 +27,7 @@ from gen_ai_orchestrator.models.errors.errors_models import (
     ErrorCode,
     ErrorInfo,
 )
+from gen_ai_orchestrator.models.judge.judge_models import JudgeOutput
 from gen_ai_orchestrator.models.llm.llm_provider import LLMProvider
 from gen_ai_orchestrator.models.observability.observability_provider import (
     ObservabilityProvider,
@@ -168,4 +170,32 @@ class PlaygroundResponse(BaseModel):
         description='Time-to-first-token of the answer generation, in seconds '
         '(streaming mode only).',
         default=None,
+    )
+
+
+class JudgeStatus(str, Enum):
+    """Outcome of a judgement"""
+
+    OK = 'OK'
+    PARSE_ERROR = 'PARSE_ERROR'
+
+
+class JudgeResponse(BaseModel):
+    """The judge response model"""
+
+    status: JudgeStatus = Field(
+        description='OK when the output was read and validated, PARSE_ERROR '
+        'when the LLM output does not match the expected JSON.'
+    )
+    output: Optional[JudgeOutput] = Field(
+        description='The validated judge output, null on PARSE_ERROR.',
+        default=None,
+    )
+    raw_output: str = Field(description='The LLM output, as returned.')
+    error: Optional[str] = Field(
+        description='Why the output could not be read, on PARSE_ERROR.',
+        default=None,
+    )
+    observability_info: Optional[ObservabilityInfo] = Field(
+        description='The observability info.', default=None
     )

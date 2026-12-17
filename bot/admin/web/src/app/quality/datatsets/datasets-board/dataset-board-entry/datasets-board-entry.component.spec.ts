@@ -3,7 +3,7 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { NbToastrService } from '@nebular/theme';
 import { NEVER, of, Subject, throwError } from 'rxjs';
-import { Dataset, DatasetRun, DatasetRunState } from '../../models';
+import { Dataset, DatasetRun, DatasetRunJudgementState, DatasetRunJudgementSummary, DatasetRunState } from '../../models';
 import { DatasetsService } from '../../services/datasets.service';
 import { DialogService } from '../../../../core-nlp/dialog.service';
 import { StateService } from '../../../../core-nlp/state.service';
@@ -287,6 +287,55 @@ describe('DatasetsBoardEntryComponent run statistics and comparisons', () => {
     fixture.detectChanges();
     expect(service.updateRunNote).toHaveBeenCalledTimes(2);
     expect(fixture.nativeElement.querySelector('.note-editor')).toBeNull();
+  });
+
+  describe('judge column', () => {
+    const judgeCell = () => fixture.nativeElement.querySelector('.runs-grid:not(.runs-grid-header) .judge-cell');
+
+    function renderWithJudge(runs: DatasetRun[], judgePromptVersion: number | null): void {
+      fixture.componentRef.setInput('dataset', { id: 'dataset', name: 'Dataset', questions: [], runs, judgePromptVersion } as Dataset);
+      fixture.detectChanges();
+    }
+
+    it('waits for the end of the run', () => {
+      renderWithJudge([{ ...completedRun('running', '2026-10-14T12:00:00Z'), state: DatasetRunState.RUNNING }], 1);
+      expect(judgeCell().textContent).toContain('quality.dataset-board-entry.judge_available_after_run');
+      expect(judgeCell().querySelector('button')).toBeNull();
+    });
+
+    it('offers to judge a completed run only when the judge is configured', () => {
+      renderWithJudge([completedRun('finished', '2026-10-14T12:00:00Z')], null);
+      expect(judgeCell().querySelector('button').disabled).toBeTrue();
+
+      renderWithJudge([completedRun('finished', '2026-10-14T12:00:00Z')], 2);
+      expect(judgeCell().querySelector('button').disabled).toBeFalse();
+    });
+
+    it('shows the verdicts, the points to check and an outdated prompt version', () => {
+      const judgement = {
+        id: 'j',
+        runId: 'finished',
+        state: DatasetRunJudgementState.COMPLETED,
+        promptVersion: 1,
+        stats: {
+          totalQuestions: 10,
+          judgedQuestions: 9,
+          pendingQuestions: 0,
+          skippedQuestions: 1,
+          failedQuestions: 0,
+          verdictCounts: { FAITHFUL: 5, PARTIALLY_FAITHFUL: 2, NOT_FAITHFUL: 2, NOT_EVALUABLE: 0 },
+          groundTruthReviewNeeded: 1,
+          unsupportedExtraFacts: 1,
+          statusInconsistent: 0
+        }
+      } as unknown as DatasetRunJudgementSummary;
+      renderWithJudge([{ ...completedRun('finished', '2026-10-14T12:00:00Z'), latestJudgement: judgement }], 2);
+
+      expect(judgeCell().querySelector('tock-judge-verdict-bar')).not.toBeNull();
+      expect(judgeCell().querySelector('.judge-flag').textContent).toContain('2');
+      expect(judgeCell().querySelector('.judge-flag').classList).toContain('judge-flag--danger');
+      expect(judgeCell().querySelector('.judge-prompt-version')).not.toBeNull();
+    });
   });
 
   it('allows clearing a note and limits input to 200 characters', () => {

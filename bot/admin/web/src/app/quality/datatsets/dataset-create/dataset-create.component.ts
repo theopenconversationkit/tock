@@ -25,8 +25,8 @@ interface DatasetForm {
 export type DatasetExportFormat = 'json' | 'csv';
 
 const question_minLength = 2;
-const question_maxLength = 1500;
-const groundtruth_maxLength = 1500;
+const question_maxLength = 2000;
+const groundtruth_maxLength = 5000;
 
 @Component({
   selector: 'tock-dataset-create',

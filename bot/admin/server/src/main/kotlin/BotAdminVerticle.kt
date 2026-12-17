@@ -45,6 +45,7 @@ import ai.tock.bot.admin.model.UserSearchQuery
 import ai.tock.bot.admin.module.satisfactionContentModule
 import ai.tock.bot.admin.service.BotHistoryService
 import ai.tock.bot.admin.service.DataMigrationService
+import ai.tock.bot.admin.service.DatasetJudgeWorker
 import ai.tock.bot.admin.service.DatasetRunWorker
 import ai.tock.bot.admin.service.KnowledgeBaseJobWorker
 import ai.tock.bot.admin.service.SynchronizationService
@@ -128,6 +129,7 @@ open class BotAdminVerticle : AdminVerticle() {
         vertx.eventBus().consumer<Boolean>(ServerStatus.SERVER_STARTED) {
             if (it.body()) {
                 DatasetRunWorker.start()
+                DatasetJudgeWorker.start()
                 KnowledgeBaseJobWorker.start()
 
                 if (booleanProperty(Properties.UPDATING_CUSTOM_METRIC_ENABLED, false)) {

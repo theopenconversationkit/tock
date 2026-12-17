@@ -129,6 +129,7 @@
     "rag-exclusions": "Exclusions RAG",
     "compressor-settings": "Paramètres de compression",
     "sentence-generation-settings": "Génération de phrases",
+    "judge-settings": "Juge des jeux de données",
     "observability-settings": "Paramètres d'observabilité",
     "vector-db-settings": "Paramètres base vectorielle",
     "playground": "Bac à sable",

@@ -1,0 +1,247 @@
+<tock-sticky-menu [offset]="50">
+  <div class="d-flex flex-wrap">
+    <h1 class="flex-grow-1">
+      {{ 'configuration.judge-settings.title' | transloco }}
+      <nb-tag-list class="d-inline-block align-middle">
+        <nb-tag
+          size="tiny"
+          status="warning"
+          appearance="outline"
+          [text]="'configuration.judge-settings.experimental' | transloco"
+        ></nb-tag>
+      </nb-tag-list>
+    </h1>
+
+    <section class="grid-actions">
+      @if (settingsBackup && form.dirty) {
+      <button
+        nbButton
+        ghost
+        status="primary"
+        [nbTooltip]="'configuration.judge-settings.cancelTooltip' | transloco"
+        (click)="cancel()"
+      >
+        <nb-icon icon="x-circle"></nb-icon>
+        {{ 'common.actions.cancel' | transloco }}
+      </button>
+      } @if (canSave) {
+      <button
+        nbButton
+        status="primary"
+        [nbTooltip]="'configuration.judge-settings.saveTooltip' | transloco"
+        (click)="submit()"
+      >
+        <nb-icon icon="floppy"></nb-icon>
+        @if (templateChanged) {
+        {{ 'configuration.judge-settings.saveNewVersion' | transloco: { version: nextPromptVersion } }}
+        } @else {
+        {{ 'common.actions.save' | transloco }}
+        }
+      </button>
+      }
+    </section>
+  </div>
+</tock-sticky-menu>
+
+@if (configurations?.length === 0) {
+<tock-no-data-found [title]="'configuration.judge-settings.noBotConfiguration' | transloco"></tock-no-data-found>
+} @if (configurations?.length > 0) {
+<form [formGroup]="form">
+  <nb-card class="mt-1">
+    <nb-card-body
+      [nbSpinner]="loading"
+      class="pb-0"
+    >
+      @if (!settingsBackup && !loading) {
+      <nb-alert
+        status="info"
+        class="mb-3"
+      >
+        {{ 'configuration.judge-settings.notSavedYet' | transloco }}
+      </nb-alert>
+      }
+
+      <nb-card>
+        <nb-card-header>{{ 'configuration.judge-settings.modelTitle' | transloco }}</nb-card-header>
+        <nb-card-body>
+          <nb-radio-group
+            formControlName="modelMode"
+            name="modelMode"
+          >
+            <nb-radio [value]="JudgeModelMode.answering">
+              {{ 'configuration.judge-settings.useAnsweringModel' | transloco }}
+              @if (answeringModelLabel()) {
+              <span class="text-muted">({{ answeringModelLabel() }})</span>
+              } @else {
+              <span class="text-muted">({{ 'configuration.judge-settings.noAnsweringModel' | transloco }})</span>
+              }
+            </nb-radio>
+            <nb-radio [value]="JudgeModelMode.dedicated">
+              {{ 'configuration.judge-settings.useDedicatedModel' | transloco }}
+            </nb-radio>
+          </nb-radio-group>
+
+          <nb-alert
+            status="warning"
+            class="mt-2 mb-0"
+          >
+            {{ 'configuration.judge-settings.selfEvaluationWarning' | transloco }}
+          </nb-alert>
+
+          @if (isDedicatedModel) {
+          <div class="mt-3">
+            <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+              <tock-form-control
+                name="llmProvider"
+                [controls]="llmProvider"
+                [required]="true"
+                [showError]="isSubmitted"
+              >
+                <nb-radio-group
+                  formControlName="llmProvider"
+                  name="llmProvider"
+                  class="d-flex"
+                >
+                  @for (engine of engineConfigurations; track engine) {
+                  <nb-radio [value]="engine.key">
+                    {{ engine.label }}
+                  </nb-radio>
+                  }
+                </nb-radio-group>
+              </tock-form-control>
+              @if (answeringLlmSetting) {
+              <button
+                nbButton
+                ghost
+                size="small"
+                status="primary"
+                type="button"
+                class="mt-1"
+                [nbTooltip]="'configuration.judge-settings.copyAnsweringSettingTooltip' | transloco"
+                (click)="copyAnsweringSetting()"
+              >
+                <nb-icon icon="copy"></nb-icon>
+                {{ 'configuration.judge-settings.copyAnsweringSetting' | transloco }}
+              </button>
+              }
+            </div>
+            @if (currentLlmProvider) {
+            <div class="row mb-1">
+              @for (param of currentLlmProvider.params; track param) {
+              <div
+                class="col-6 px-3"
+                [ngClass]="{ 'col-12': param.inputScale === 'fullwidth' }"
+              >
+                <tock-ai-settings-engine-config-param-input
+                  parentGroup="llmSetting"
+                  [configurationParam]="param"
+                  [form]="form"
+                  [isSubmitted]="isSubmitted"
+                ></tock-ai-settings-engine-config-param-input>
+              </div>
+              }
+            </div>
+            }
+          </div>
+          }
+        </nb-card-body>
+      </nb-card>
+
+      <nb-card>
+        <nb-card-header class="d-flex justify-content-between align-items-center">
+          {{ 'configuration.judge-settings.promptTitle' | transloco }}
+          @if (settingsBackup?.promptVersion) {
+          <span class="judge-version text-muted">
+            {{ 'configuration.judge-settings.currentVersion' | transloco: { version: settingsBackup.promptVersion } }}
+            @if (currentPromptVersion) { · {{ currentPromptVersion.createdAt | date: 'yy/MM/dd HH:mm' }} · {{ currentPromptVersion.createdBy }} }
+          </span>
+          }
+        </nb-card-header>
+        <nb-card-body>
+          <div class="mb-2">
+            <span class="text-muted small me-1">{{ 'configuration.judge-settings.variablesLabel' | transloco }}</span>
+            @for (variable of promptVariables; track variable) {
+            <code class="judge-variable">{{ '{{ ' + variable + ' }}' }}</code>
+            }
+          </div>
+          <div class="row">
+            @for (param of judgePrompt; track param) { @if (param.key === 'template') {
+            <div class="col-12 px-3">
+              <tock-ai-settings-engine-config-param-input
+                parentGroup="prompt"
+                [configurationParam]="param"
+                [form]="form"
+                [isSubmitted]="isSubmitted"
+                [defaultPrompt]="defaultPrompt"
+              ></tock-ai-settings-engine-config-param-input>
+            </div>
+            } }
+          </div>
+        </nb-card-body>
+      </nb-card>
+
+      <nb-card>
+        <nb-card-header>{{ 'configuration.judge-settings.outputTitle' | transloco }}</nb-card-header>
+        <nb-card-body>
+          <p class="text-muted small mb-2">{{ 'configuration.judge-settings.outputInformation' | transloco }}</p>
+          @for (field of outputFields; track field) {
+          <code class="judge-variable">{{ field }}</code>
+          }
+        </nb-card-body>
+      </nb-card>
+
+      <nb-card>
+        <nb-card-header>{{ 'configuration.judge-settings.historyTitle' | transloco }}</nb-card-header>
+        <nb-card-body>
+          @if (!promptVersions.length) {
+          <span class="text-muted">{{ 'configuration.judge-settings.noHistory' | transloco }}</span>
+          } @else {
+          <table class="table table-sm judge-history mb-0">
+            <thead>
+              <tr>
+                <th>{{ 'configuration.judge-settings.historyVersion' | transloco }}</th>
+                <th>{{ 'configuration.judge-settings.historyDate' | transloco }}</th>
+                <th>{{ 'configuration.judge-settings.historyAuthor' | transloco }}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (version of promptVersions; track version.version) {
+              <tr>
+                <td>v{{ version.version }}</td>
+                <td>{{ version.createdAt | date: 'yy/MM/dd HH:mm' }}</td>
+                <td>{{ version.createdBy }}</td>
+                <td>
+                  @if (version.version === settingsBackup?.promptVersion) {
+                  <nb-tag-list class="d-inline-block">
+                    <nb-tag
+                      size="tiny"
+                      status="primary"
+                      appearance="filled"
+                      [text]="'configuration.judge-settings.historyCurrent' | transloco"
+                    ></nb-tag>
+                  </nb-tag-list>
+                  } @if (version.defaultPrompt) {
+                  <nb-tag-list class="d-inline-block">
+                    <nb-tag
+                      size="tiny"
+                      status="basic"
+                      appearance="outline"
+                      [text]="'configuration.judge-settings.historyDefault' | transloco"
+                    ></nb-tag>
+                  </nb-tag-list>
+                  }
+                </td>
+              </tr>
+              }
+            </tbody>
+          </table>
+          }
+        </nb-card-body>
+      </nb-card>
+    </nb-card-body>
+  </nb-card>
+</form>
+}
+
+<tock-scroll-top-button></tock-scroll-top-button>

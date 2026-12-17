@@ -85,6 +85,7 @@ import ai.tock.bot.admin.model.UserSearchQuery
 import ai.tock.bot.admin.model.UserSearchQueryResult
 import ai.tock.bot.admin.service.BotDashboardService
 import ai.tock.bot.admin.service.BotHistoryService
+import ai.tock.bot.admin.service.JudgeConfigurationService
 import ai.tock.bot.admin.service.VectorStoreIndexLifecycle
 import ai.tock.bot.admin.story.StoryDefinitionConfiguration
 import ai.tock.bot.admin.story.StoryDefinitionConfigurationByBotStep
@@ -1670,6 +1671,9 @@ object BotAdminService {
             sentenceGenerationConfigurationDAO.delete(config._id)
             config.llmSetting.apiKey?.let { SecurityUtils.deleteSecret(it) }
         }
+
+        // delete the Dataset Judge configuration
+        JudgeConfigurationService.deleteConfiguration(app.namespace, app.name)
 
         // delete the Observability configuration
         observabilityConfigurationDAO.findByNamespaceAndBotId(app.namespace, app.name)?.let { config ->

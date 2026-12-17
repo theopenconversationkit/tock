@@ -26,13 +26,13 @@ from gen_ai_orchestrator.errors.exceptions.ai_provider.ai_provider_exceptions im
 from gen_ai_orchestrator.errors.handlers.openai.openai_exception_handler import (
     _translate_openai_error,
 )
+from gen_ai_orchestrator.models.llm_output import strict_json_schema
 from gen_ai_orchestrator.models.prompt.prompt_formatter import PromptFormatter
 from gen_ai_orchestrator.models.prompt.prompt_template import PromptTemplate
 from gen_ai_orchestrator.models.rag.rag_llm_output_models import (
     AnswerOutput,
     CondensedQuestionOutput,
     ExplainableAnswerOutput,
-    strict_json_schema,
 )
 from gen_ai_orchestrator.models.rag.rag_models import (
     ChunkInfos,

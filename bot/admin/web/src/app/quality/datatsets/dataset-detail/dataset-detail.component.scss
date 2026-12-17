@@ -202,3 +202,40 @@
 .run-note {
   overflow-wrap: anywhere;
 }
+
+// ── LLM judge line of the run cards ──────────────────────────────────────────
+.judge-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+.judge-line-label {
+  font-size: 0.65rem;
+  font-weight: bold;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-hint-color);
+}
+.judge-flag {
+  flex-shrink: 0;
+  padding: 0 0.3rem;
+  border-radius: var(--border-radius);
+  font-size: 0.7rem;
+  color: var(--color-info-hover);
+  background-color: var(--color-info-transparent-200);
+  &--danger {
+    color: var(--color-danger-hover);
+    background-color: var(--color-danger-transparent-100);
+  }
+}
+.judge-prompt-version {
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  color: var(--text-hint-color);
+}
+
+// Room for the spinner while the dataset or the entries of the selected runs load
+.entries-loading {
+  min-height: 12rem;
+}

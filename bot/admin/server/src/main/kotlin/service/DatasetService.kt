@@ -18,6 +18,7 @@ package ai.tock.bot.admin.service
 
 import ai.tock.bot.admin.bot.BotApplicationConfiguration
 import ai.tock.bot.admin.bot.BotApplicationConfigurationDAO
+import ai.tock.bot.admin.bot.businessrules.BotBusinessRulesConfigurationDAO
 import ai.tock.bot.admin.bot.compressor.BotDocumentCompressorConfigurationDAO
 import ai.tock.bot.admin.bot.rag.BotRAGConfigurationDAO
 import ai.tock.bot.admin.dataset.Dataset
@@ -25,6 +26,7 @@ import ai.tock.bot.admin.dataset.DatasetDAO
 import ai.tock.bot.admin.dataset.DatasetQuestion
 import ai.tock.bot.admin.dataset.DatasetRun
 import ai.tock.bot.admin.dataset.DatasetRunDAO
+import ai.tock.bot.admin.dataset.DatasetRunJudgementState
 import ai.tock.bot.admin.dataset.DatasetRunQuestionResult
 import ai.tock.bot.admin.dataset.DatasetRunQuestionResultState
 import ai.tock.bot.admin.dataset.DatasetRunState
@@ -43,6 +45,7 @@ import ai.tock.bot.admin.model.dataset.DatasetRunActionDTO
 import ai.tock.bot.admin.model.dataset.DatasetRunActionState
 import ai.tock.bot.admin.model.dataset.DatasetRunCreateRequest
 import ai.tock.bot.admin.model.dataset.DatasetRunDTO
+import ai.tock.bot.admin.model.dataset.DatasetRunJudgementSummaryDTO
 import ai.tock.bot.admin.model.dataset.DatasetRunNoteDTO
 import ai.tock.bot.admin.model.dataset.DatasetRunNoteRequest
 import ai.tock.bot.admin.model.dataset.DatasetRunStatsDTO
@@ -78,22 +81,30 @@ object DatasetService {
     private val applicationConfigurationDAO: BotApplicationConfigurationDAO get() = injector.provide()
     private val ragConfigurationDAO: BotRAGConfigurationDAO get() = injector.provide()
     private val documentCompressorConfigurationDAO: BotDocumentCompressorConfigurationDAO get() = injector.provide()
+    private val businessRulesConfigurationDAO: BotBusinessRulesConfigurationDAO get() = injector.provide()
     private val dialogReportDAO: DialogReportDAO get() = injector.provide()
     private val objectMapper = jacksonObjectMapper()
 
     fun listDatasets(
         namespace: String,
         botId: String,
-    ): List<DatasetDTO> =
-        datasetDAO
-            .getDatasetsByNamespaceAndBotId(namespace, botId)
-            .map { dataset ->
-                val runs = datasetRunDAO.getRunsByDatasetId(dataset._id)
-                dataset.toDTO(
-                    runs = runs,
-                    includeSettingsSnapshot = false,
-                )
-            }
+    ): List<DatasetDTO> {
+        val runsByDataset =
+            datasetDAO
+                .getDatasetsByNamespaceAndBotId(namespace, botId)
+                .associateWith { dataset -> datasetRunDAO.getRunsByDatasetId(dataset._id) }
+        // Read once for all the datasets of the bot.
+        val latestJudgements = DatasetJudgementService.getLatestJudgementSummaries(runsByDataset.values.flatten().map { it._id })
+        val judgePromptVersion = JudgeConfigurationService.getConfiguration(namespace, botId)?.promptVersion
+        return runsByDataset.map { (dataset, runs) ->
+            dataset.toDTO(
+                runs = runs,
+                includeSettingsSnapshot = false,
+                latestJudgements = latestJudgements,
+                judgePromptVersion = judgePromptVersion,
+            )
+        }
+    }
 
     fun getDataset(
         namespace: String,
@@ -359,7 +370,21 @@ object DatasetService {
         }
     }
 
-    private fun getDatasetEntity(
+    /**
+     * The bot answer of each question of a finished run, by question id.
+     */
+    internal fun resolveRunAnswers(
+        run: DatasetRun,
+        questionResults: List<DatasetRunQuestionResult>,
+    ): Map<String, ResolvedRunAction> {
+        val dialogsById =
+            dialogReportDAO
+                .findByDialogByIds(questionResults.mapNotNull { it.dialogId }.toSet())
+                .associateBy { it.id }
+        return questionResults.associate { it.questionId to resolveRunAction(run, it, dialogsById[it.dialogId]) }
+    }
+
+    internal fun getDatasetEntity(
         namespace: String,
         botId: String,
         datasetId: String,
@@ -372,7 +397,7 @@ object DatasetService {
         return dataset
     }
 
-    private fun getRunEntity(
+    internal fun getRunEntity(
         namespace: String,
         botId: String,
         datasetId: String,
@@ -614,9 +639,19 @@ object DatasetService {
             documentCompressorConfigurationDAO.findByNamespaceAndBotId(namespace, botId)?.let {
                 objectMapper.convertValue(BotDocumentCompressorConfigurationDTO(it), Map::class.java)
             } ?: mapOf("enabled" to false)
+        // Injected into the answering prompt at runtime: recorded to explain scope decisions.
+        val businessRules = businessRulesConfigurationDAO.findByNamespaceAndBotId(namespace, botId)
+        val businessRulesSnapshot =
+            mapOf(
+                "coveredTopics" to businessRules?.coveredTopics.orEmpty(),
+                "excludedTopics" to businessRules?.excludedTopics.orEmpty(),
+                "lexiconGroups" to businessRules?.lexiconGroups.orEmpty().map { it.terms },
+            )
 
         @Suppress("UNCHECKED_CAST")
-        return sanitizeSnapshot(rawSnapshot + ("documentCompressor" to compressorSnapshot)) as Map<String, Any?>
+        return sanitizeSnapshot(
+            rawSnapshot + ("documentCompressor" to compressorSnapshot) + ("businessRules" to businessRulesSnapshot),
+        ) as Map<String, Any?>
     }
 
     private fun sanitizeSnapshot(value: Any?): Any? =
@@ -653,6 +688,8 @@ object DatasetService {
     private fun Dataset.toDTO(
         runs: List<DatasetRun>,
         includeSettingsSnapshot: Boolean,
+        latestJudgements: Map<Id<DatasetRun>, DatasetRunJudgementSummaryDTO> = DatasetJudgementService.getLatestJudgementSummaries(runs.map { it._id }),
+        judgePromptVersion: Int? = JudgeConfigurationService.getConfiguration(namespace, botId)?.promptVersion,
     ): DatasetDTO =
         DatasetDTO(
             id = _id.toString(),
@@ -664,12 +701,14 @@ object DatasetService {
                     run.toDTO(
                         includeSettingsSnapshot = includeSettingsSnapshot,
                         stats = datasetRunDAO.getQuestionResultsByRunId(run._id).toStats(run),
+                        latestJudgement = latestJudgements[run._id],
                     )
                 },
             createdAt = createdAt,
             createdBy = createdBy,
             updatedAt = updatedAt,
             updatedBy = updatedBy,
+            judgePromptVersion = judgePromptVersion,
         )
 
     private fun DatasetQuestion.toDTO(): DatasetQuestionDTO =
@@ -682,6 +721,7 @@ object DatasetService {
     private fun DatasetRun.toDTO(
         includeSettingsSnapshot: Boolean,
         stats: DatasetRunStatsDTO,
+        latestJudgement: DatasetRunJudgementSummaryDTO? = DatasetJudgementService.getLatestJudgementSummary(_id),
     ): DatasetRunDTO =
         DatasetRunDTO(
             id = _id.toString(),
@@ -692,6 +732,7 @@ object DatasetService {
             startedBy = startedBy,
             stats = stats,
             note = note,
+            latestJudgement = latestJudgement,
         )
 
     private fun List<DatasetRunQuestionResult>.toStats(run: DatasetRun): DatasetRunStatsDTO {
@@ -756,7 +797,7 @@ object DatasetService {
     private fun Map<*, *>.value(key: String): Any? = entries.firstOrNull { it.key?.toString() == key }?.value
 }
 
-private data class ResolvedRunAction(
+internal data class ResolvedRunAction(
     val state: DatasetRunActionState,
     val action: ActionReport?,
     val dialogId: Id<Dialog>? = null,
@@ -797,4 +838,19 @@ sealed class DatasetError(
     class InvalidRequest(
         message: String,
     ) : DatasetError(message)
+
+    class JudgeNotConfigured : DatasetError("The dataset judge is not configured yet: save its settings first (Gen AI > Dataset judge)")
+
+    class JudgementConflict(
+        runId: String,
+    ) : DatasetError("An evaluation of run $runId is already queued or running")
+
+    class JudgementNotFound(
+        judgementId: String,
+    ) : DatasetError("Evaluation $judgementId not found")
+
+    class JudgementStateConflict(
+        judgementId: String,
+        state: DatasetRunJudgementState,
+    ) : DatasetError("Evaluation $judgementId is already $state")
 }

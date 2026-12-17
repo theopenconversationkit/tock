@@ -27,6 +27,7 @@ import { UserLogsComponent } from '../applications/user/user-logs.component';
 import { NamespacesComponent } from '../applications/namespace/namespaces.component';
 import { SynchronizationComponent } from './synchronization/synchronization.component';
 import { SentenceGenerationSettingsComponent } from './sentence-generation-settings/sentence-generation-settings.component';
+import { JudgeSettingsComponent } from './judge-settings/judge-settings.component';
 import { ObservabilitySettingsComponent } from './observability-settings/observability-settings.component';
 import { VectorDbSettingsComponent } from './vector-db-settings/vector-db-settings.component';
 import { CompressorSettingsComponent } from './compressor-settings/compressor-settings.component';
@@ -100,6 +101,10 @@ const routes: Routes = [
       {
         path: 'sentence-generation-settings',
         component: SentenceGenerationSettingsComponent
+      },
+      {
+        path: 'judge-settings',
+        component: JudgeSettingsComponent
       },
       {
         path: 'observability-settings',
