@@ -18,6 +18,7 @@
     "viewObservabilityDetailsTooltip": "View observability details",
     "importModalTitle": "Import Rag settings dump",
     "importFileLabel": "Rag settings dump file",
+    "importError": "The file does not contain any compatible LLM provider settings",
     "cancelButton": "Cancel",
     "importButton": "Import",
     "loadCurrentBotPrompt": "Load current bot prompt",

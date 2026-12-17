@@ -21,7 +21,7 @@ from typing import Optional
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseLanguageModel
 from langchain_core.rate_limiters import InMemoryRateLimiter
-from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_core.runnables.utils import Input, Output
 from pydantic import BaseModel
 
@@ -42,6 +42,18 @@ class LangChainLLMFactory(ABC, BaseModel):
         :return: BaseLanguageModel the interface for Language models.
         """
         pass
+
+    def get_structured_language_model(
+        self, schema_name: str, json_schema: dict
+    ) -> Runnable:
+        """
+        Fabric the language model, constrained by the provider to answer with the
+        given JSON schema when the provider supports it.
+        Default: no provider-side constraint (unchanged behaviour).
+        :param schema_name: a short name for the schema.
+        :param json_schema: the JSON schema of the expected output.
+        """
+        return self.get_language_model()
 
     async def check_llm_setting(
         self,

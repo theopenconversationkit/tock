@@ -16,13 +16,16 @@
 
 import logging
 import time
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, SystemMessage
 from langchain_core.prompt_values import ChatPromptValue, StringPromptValue
 
 logger = logging.getLogger(__name__)
+
+# run_name of the inline condensation prompt runnable.
+CONDENSATION_PROMPT_RUN_NAME = 'question_condensation_prompt'
 
 TRACKED_STEPS: frozenset = frozenset({
     'document_compressor',
@@ -38,6 +41,8 @@ class RAGCallbackHandler(BaseCallbackHandler):
     def __init__(self):
         self._step_timers: dict = {}
         self._llm_call_count: int = 0
+        # run_id of the inline condensation prompt (told apart from the answering prompt).
+        self._condensation_prompt_run_id: Optional[str] = None
         # Guards the one-shot time-to-first-token measurement (streaming only).
         self._first_token_recorded: bool = False
         self.records: Dict[str, Any] = {
@@ -66,6 +71,8 @@ class RAGCallbackHandler(BaseCallbackHandler):
             self.records['documents'] = inputs['documents']
 
         name = kwargs.get('name', '')
+        if name == CONDENSATION_PROMPT_RUN_NAME and 'run_id' in kwargs:
+            self._condensation_prompt_run_id = str(kwargs['run_id'])
         if name in TRACKED_STEPS:
             self._step_timers[str(kwargs['run_id'])] = (name, time.time())
 
@@ -82,10 +89,16 @@ class RAGCallbackHandler(BaseCallbackHandler):
                 None,
             )
 
-        if isinstance(outputs, StringPromptValue):
-            self.records['rag_prompt'] = outputs.text
-
         run_key = str(kwargs.get('run_id', ''))
+        if isinstance(outputs, StringPromptValue):
+            if (
+                self._condensation_prompt_run_id is not None
+                and run_key == self._condensation_prompt_run_id
+            ):
+                self.records['chat_prompt'] = outputs.text
+            else:
+                self.records['rag_prompt'] = outputs.text
+
         if run_key in self._step_timers:
             step_name, start = self._step_timers.pop(run_key)
             self.records['step_durations'][step_name] = round(time.time() - start, 3)

@@ -242,6 +242,20 @@
     "errorNoEntitySelected": "Veuillez sélectionner ou créer une entité",
     "errorRoleExists": "Le rôle de l'entité existe déjà"
   },
+  "select-entity-dialog": {
+    "title": "Sélectionner une entité avec des valeurs prédéfinies",
+    "intentLabel": "Intention",
+    "intentInformation": "Intention démarrant l'action",
+    "intentPlaceholder": "Intention",
+    "entityLabel": "Entité",
+    "noValueFound": "Aucune valeur trouvée",
+    "withRoleLabel": "Avec le rôle",
+    "rolePlaceholder": "Rôle",
+    "entityValueLabel": "Valeur de l'entité",
+    "generateButton": "Générer",
+    "removeButton": "Supprimer",
+    "changeButton": "Modifier"
+  },
   "i18n": {
     "title": "Réponses",
     "refreshTooltip": "Rafraîchir les réponses",

@@ -73,9 +73,6 @@ async def test_condensation_falls_back_to_raw_question_on_invalid_json():
     prompt = PromptTemplate(
         formatter=PromptFormatter.F_STRING, template='Condense.', inputs={}
     )
-    chain = b.build_question_condensation_chain(llm, prompt).with_fallbacks(
-        [b.RunnableLambda(b._condensation_fallback)],
-        exceptions_to_handle=(OutputParserException,),
-    )
+    chain = b.build_question_condensation_chain(llm, prompt)
     result = await chain.ainvoke({'question': 'Le teletravail ?', 'chat_history': []})
-    assert result == {'condensed_question': 'Le teletravail ?', 'key_words': None}
+    assert result == {'condensed_question': 'Le teletravail ?', 'key_words': []}
