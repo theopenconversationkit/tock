@@ -41,6 +41,7 @@ object EMSettingMapper {
                         apiKey = SecurityUtils.fetchSecretKeyValue(apiKey),
                         model = model,
                         baseUrl = baseUrl,
+                        checkEmbeddingCtxLength = checkEmbeddingCtxLength,
                     )
                 }
 
@@ -51,6 +52,7 @@ object EMSettingMapper {
                         deploymentName = deploymentName,
                         apiVersion = apiVersion,
                         model = model,
+                        checkEmbeddingCtxLength = checkEmbeddingCtxLength,
                     )
                 }
 
@@ -91,6 +93,7 @@ object EMSettingMapper {
                         apiKey = SecurityUtils.createSecretKey(namespace, botId, feature, apiKey, rawByForce),
                         model = model,
                         baseUrl = baseUrl,
+                        checkEmbeddingCtxLength = checkEmbeddingCtxLength,
                     )
                 }
 
@@ -101,6 +104,7 @@ object EMSettingMapper {
                         deploymentName = deploymentName,
                         apiVersion = apiVersion,
                         model = model,
+                        checkEmbeddingCtxLength = checkEmbeddingCtxLength,
                     )
                 }
 

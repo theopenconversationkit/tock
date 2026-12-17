@@ -22,6 +22,8 @@ data class AzureOpenAIEMSetting<T>(
     val deploymentName: String,
     val apiVersion: String,
     val model: String? = null,
+    /** False for a non-OpenAI model behind an OpenAI compatible API: texts are then sent without tiktoken tokenization. */
+    val checkEmbeddingCtxLength: Boolean = true,
 ) : EMSettingBase<T>(EMProvider.AzureOpenAIService, apiKey)
 
 typealias AzureOpenAIEMSettingDTO = AzureOpenAIEMSetting<String>

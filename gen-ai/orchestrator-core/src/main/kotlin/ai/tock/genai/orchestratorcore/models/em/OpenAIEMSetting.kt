@@ -20,6 +20,8 @@ data class OpenAIEMSetting<T>(
     override val apiKey: T,
     val model: String,
     val baseUrl: String,
+    /** False for a non-OpenAI model behind an OpenAI compatible API: texts are then sent without tiktoken tokenization. */
+    val checkEmbeddingCtxLength: Boolean = true,
 ) : EMSettingBase<T>(EMProvider.OpenAI, apiKey)
 
 typealias OpenAIEMSettingDTO = OpenAIEMSetting<String>

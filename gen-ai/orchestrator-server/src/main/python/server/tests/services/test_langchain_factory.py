@@ -468,6 +468,50 @@ def test_get_azure_open_ai_em_factory():
     assert isinstance(azure_open_ai, AzureOpenAIEMFactory)
 
 
+_OPEN_AI_EM_SETTING = {
+    'provider': 'OpenAI',
+    'api_key': {'type': 'Raw', 'secret': 'ab7***************************A1IV4B'},
+    'model': 'bge-m3',
+    'base_url': 'http://litellm:4000/v1',
+}
+_AZURE_OPEN_AI_EM_SETTING = {
+    'provider': 'AzureOpenAIService',
+    'api_key': {'type': 'Raw', 'secret': 'ab7***************************A1IV4B'},
+    'deployment_name': 'deployment_name',
+    'api_base': 'https://doc.tock.ai/tock',
+    'api_version': 'version',
+}
+
+
+@pytest.mark.parametrize(
+    'setting_class,setting',
+    [
+        (OpenAIEMSetting, _OPEN_AI_EM_SETTING),
+        (AzureOpenAIEMSetting, _AZURE_OPEN_AI_EM_SETTING),
+    ],
+)
+def test_open_ai_embedding_model_checks_ctx_length_by_default(setting_class, setting):
+    """Without the setting, the OpenAI tiktoken tokenization is kept, as before."""
+    em_setting = setting_class(**setting)
+    assert em_setting.check_embedding_ctx_length is True
+    embedding_model = get_em_factory(setting=em_setting).get_embedding_model()
+    assert embedding_model.check_embedding_ctx_length is True
+
+
+@pytest.mark.parametrize(
+    'setting_class,setting',
+    [
+        (OpenAIEMSetting, _OPEN_AI_EM_SETTING),
+        (AzureOpenAIEMSetting, _AZURE_OPEN_AI_EM_SETTING),
+    ],
+)
+def test_open_ai_embedding_model_without_ctx_length_check(setting_class, setting):
+    """A non-OpenAI model behind an OpenAI compatible API must receive the texts, not tiktoken token ids."""
+    em_setting = setting_class(**{**setting, 'check_embedding_ctx_length': False})
+    embedding_model = get_em_factory(setting=em_setting).get_embedding_model()
+    assert embedding_model.check_embedding_ctx_length is False
+
+
 def test_get_bloomz_em_factory():
     bloomz = get_em_factory(
         setting=BloomzEMSetting(

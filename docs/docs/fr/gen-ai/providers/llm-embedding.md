@@ -61,6 +61,13 @@ Embeddings :
 }
 ```
 
+`check_embedding_ctx_length` (facultatif, `true` par défaut) : les textes sont découpés en tokens avec le tokenizer
+d'OpenAI (tiktoken), tronçonnés pour tenir dans le contexte du modèle, et envoyés sous forme de tokens. Mettez-le à
+`false` pour un modèle d'embeddings qui n'est pas un modèle OpenAI, servi par une API compatible OpenAI (LiteLLM par
+exemple) : les textes sont alors envoyés tels quels, sinon le modèle reçoit des identifiants de tokens OpenAI qu'il ne
+sait pas lire et la recherche par similarité donne de mauvais résultats. Le même réglage existe pour Azure OpenAI.
+Dans _Tock Studio_, c'est l'option _Check embedding context length_.
+
 ## Azure OpenAI
 
 LLM (pour les embeddings, les mêmes réglages sans `temperature`) :
