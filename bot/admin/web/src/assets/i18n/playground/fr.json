@@ -18,6 +18,7 @@
     "viewObservabilityDetailsTooltip": "Voir les détails d'observabilité",
     "importModalTitle": "Importer le dump des paramètres Rag",
     "importFileLabel": "Fichier de dump des paramètres Rag",
+    "importError": "Le fichier ne contient aucun paramètre de fournisseur LLM compatible",
     "cancelButton": "Annuler",
     "importButton": "Importer",
     "loadCurrentBotPrompt": "Charger le prompt actuel du bot",

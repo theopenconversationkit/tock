@@ -54,7 +54,8 @@
     "rag_never_activated": "RAG is never enabled by this action.",
     "create_button": "Create",
     "recreate_button": "Re-create",
-    "cancel_button": "Cancel"
+    "cancel_button": "Cancel",
+    "back_to_entries_button": "Back"
   },
   "sync-banner": {
     "no_index_title": "No vector index is configured for this bot",

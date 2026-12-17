@@ -243,6 +243,20 @@
     "errorNoEntitySelected": "Please select or create an entity",
     "errorRoleExists": "Entity role already exists"
   },
+  "select-entity-dialog": {
+    "title": "Select an Entity with Predefined Values",
+    "intentLabel": "Intent",
+    "intentInformation": "Intent starting the Action",
+    "intentPlaceholder": "Intent",
+    "entityLabel": "Entity",
+    "noValueFound": "No value found",
+    "withRoleLabel": "With role",
+    "rolePlaceholder": "Role",
+    "entityValueLabel": "Entity value",
+    "generateButton": "Generate",
+    "removeButton": "Remove",
+    "changeButton": "Change"
+  },
   "i18n": {
     "title": "Answers",
     "refreshTooltip": "Refresh answers",

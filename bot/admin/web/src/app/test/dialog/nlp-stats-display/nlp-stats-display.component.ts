@@ -16,12 +16,14 @@
 
 import { Component, Input, OnInit } from '@angular/core';
 import { NbDialogRef } from '@nebular/theme';
+import { provideTranslocoScope } from '@jsverse/transloco';
 
 @Component({
     selector: 'tock-nlp-stats-display',
     templateUrl: './nlp-stats-display.component.html',
     styleUrls: ['./nlp-stats-display.component.scss'],
-    standalone: false
+    standalone: false,
+    providers: [provideTranslocoScope('test')]
 })
 export class NlpStatsDisplayComponent {
   @Input() data;
