@@ -1352,6 +1352,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#question-condensing-prompt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Question condensing prompt
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#structured-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Structured output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#section-4-output-specification" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4737,6 +4759,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#question-condensing-prompt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Question condensing prompt
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#structured-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Structured output
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#section-4-output-specification" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5166,6 +5210,12 @@ The prompt instructs the LLM to validate its own output against a set of logical
 <li><code>chat_history</code> must only be used to <strong>clarify intent</strong> — not as an additional knowledge source.</li>
 <li><code>question</code> is the final input to answer.</li>
 </ul>
+<h3 id="question-condensing-prompt">Question condensing prompt</h3>
+<p>Besides <code>lexicon_groups</code>, the condensing prompt can use <code>{{ question }}</code> and <code>{{ chat_history }}</code>. <strong>Both must be present together</strong> to enable the <em>inline</em> mode: the model then receives a single message containing the history (JSON) and the question, instead of a conversation to continue. If only one of them is referenced, the legacy mode (<code>system</code> message + conversation turns + question) still applies. With the f-string formatter, literal braces in JSON examples must be doubled.</p>
+<p>The condensing prompt should also state the <strong>corpus language</strong> explicitly: the rewritten question and the keywords must be produced in that language, whatever the language of the user's message. The full-text channel is French by construction: the <code>fts_vector</code> column is generated with <code>to_tsvector('french', document)</code> and <code>PostgreSQLTextRetriever.language</code> defaults to <code>'french'</code> and is never overridden. English keywords would be stemmed with the French dictionary and matched against a French index, silently returning nothing. This language is <strong>not</strong> <code>{{ locale }}</code> (the user's language, never passed to the condensing prompt).</p>
+<p>If the condensation output is unusable, the user's raw question is used for retrieval (empty keywords) and a warning is logged. Since the keywords are empty, this fallback only helps the vector channel: with a vector or hybrid search the raw question is searched by similarity, whereas a full-text-only search runs without any term.</p>
+<h3 id="structured-output">Structured output</h3>
+<p>With OpenAI and Azure OpenAI, the condensing and answering LLM calls are constrained by the provider to a strict JSON schema (<code>condensed_question</code> / <code>key_words</code> for condensation; <code>answer</code>, <code>footnotes</code>, <code>redirection_intent</code>, <code>topic</code>… for answering, plus the explainability fields when enabled). Other providers are not constrained. The prompts must therefore describe these fields: a prompt written for an older output format would see the missing fields filled with plausible but wrong values. Use the Studio default prompts (<em>set default</em> button) for both prompts.</p>
 <h3 id="section-4-output-specification">Section 4 — Output Specification</h3>
 <p>This section defines the <strong>output contract</strong> between the LLM and the application. It is quasi-invariant across deployments.</p>
 <p>It specifies:</p>
@@ -5658,7 +5708,7 @@ The prompt instructs the LLM to validate its own output against a set of logical
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 13:43:46 UTC">December 15, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 19, 2026 15:29:26 UTC">October 19, 2026</span>
   </span>
 
     

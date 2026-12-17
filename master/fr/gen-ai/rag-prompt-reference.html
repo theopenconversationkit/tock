@@ -1352,6 +1352,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#prompt-de-condensation-de-la-question" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prompt de condensation de la question
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sortie-structuree" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sortie structurée
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#section-4-specification-de-la-sortie" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4737,6 +4759,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#prompt-de-condensation-de-la-question" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prompt de condensation de la question
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sortie-structuree" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sortie structurée
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#section-4-specification-de-la-sortie" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5166,6 +5210,12 @@ Le prompt demande au LLM de valider sa propre sortie par rapport à un ensemble 
 <li><code>chat_history</code> ne doit servir qu'à <strong>clarifier l'intention</strong> — pas comme source de connaissance supplémentaire.</li>
 <li><code>question</code> est la saisie finale à laquelle répondre.</li>
 </ul>
+<h3 id="prompt-de-condensation-de-la-question">Prompt de condensation de la question</h3>
+<p>En plus de <code>lexicon_groups</code>, le prompt de condensation peut utiliser <code>{{ question }}</code> et <code>{{ chat_history }}</code>. <strong>Les deux doivent être présentes ensemble</strong> pour activer le mode <em>inline</em> : le modèle reçoit alors un seul message contenant l'historique (JSON) et la question, au lieu d'une conversation à continuer. Si une seule des deux est citée, le mode historique (message <code>system</code> + tours de conversation + question) reste appliqué. Avec le formatter f-string, les accolades littérales des exemples JSON doivent être doublées.</p>
+<p>Le prompt de condensation doit aussi indiquer explicitement la <strong>langue du corpus</strong> : la question reformulée et les mots-clés doivent être produits dans cette langue, quelle que soit celle du message de l'utilisateur. Le canal plein texte est en effet français par construction : la colonne <code>fts_vector</code> est générée avec <code>to_tsvector('french', document)</code> et <code>PostgreSQLTextRetriever.language</code> vaut <code>'french'</code> sans être surchargé. Des mots-clés anglais seraient racinisés avec le dictionnaire français puis confrontés à un index français, et ne ramèneraient silencieusement rien. Cette langue n'est <strong>pas</strong> <code>{{ locale }}</code> (langue de l'utilisateur, jamais transmise à la condensation).</p>
+<p>Si la sortie de la condensation n'est pas exploitable, la question brute de l'utilisateur est utilisée pour la recherche (mots-clés vides) et un avertissement est journalisé. Les mots-clés étant vides, ce repli ne profite qu'au canal vectoriel : en recherche vectorielle ou hybride, la question brute est recherchée par similarité, alors qu'une recherche plein texte seule s'exécute sans aucun terme.</p>
+<h3 id="sortie-structuree">Sortie structurée</h3>
+<p>Avec OpenAI et Azure OpenAI, les appels LLM de condensation et de réponse sont contraints par le fournisseur à un schéma JSON strict (<code>condensed_question</code> / <code>key_words</code> pour la condensation ; <code>answer</code>, <code>footnotes</code>, <code>redirection_intent</code>, <code>topic</code>… pour la réponse, plus les champs d'explicabilité lorsqu'ils sont activés). Les autres fournisseurs ne sont pas contraints. Les prompts doivent donc décrire ces champs : un prompt écrit pour un ancien format de sortie verrait les champs manquants remplis par des valeurs plausibles mais fausses. Utilisez les prompts par défaut du Studio (bouton <em>set default</em>) pour les deux prompts.</p>
 <h3 id="section-4-specification-de-la-sortie">Section 4 — Spécification de la sortie</h3>
 <p>Cette section définit le <strong>contrat de sortie</strong> entre le LLM et l'application. Elle est quasiment invariante d'un déploiement à l'autre.</p>
 <p>Elle précise :</p>
@@ -5658,7 +5708,7 @@ Le prompt demande au LLM de valider sa propre sortie par rapport à un ensemble 
     <span class="md-icon" title="Dernière mise à jour">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="15 décembre 2026 13:43:46 UTC">15 décembre 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="19 octobre 2026 15:29:26 UTC">19 octobre 2026</span>
   </span>
 
     
