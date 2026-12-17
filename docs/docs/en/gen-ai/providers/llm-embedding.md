@@ -63,9 +63,42 @@ Embedding:
 
 `check_embedding_ctx_length` (optional, default `true`): the texts are tokenized with the OpenAI tokenizer
 (tiktoken), split to fit the context length of the model, and sent as tokens. Set it to `false` for an embedding model
-that is not an OpenAI model, served through an OpenAI-compatible API (LiteLLM for instance): the texts are then sent as
+that is not an OpenAI model, served through an OpenAI-compatible API (see [Through LiteLLM](#through-litellm)): the texts are then sent as
 is, otherwise the model receives OpenAI token ids it cannot read and the similarity search gives poor results.
 The same setting exists for Azure OpenAI. In _Tock Studio_, it is the _Check embedding context length_ option.
+
+### Through LiteLLM
+
+[LiteLLM](https://docs.litellm.ai/) exposes the models of other providers (Ollama, vLLM, Bedrock...) through an
+OpenAI-compatible API: Tock then uses them with the `OpenAI` provider, the URL of LiteLLM as `base_url`, the key of
+LiteLLM as `api_key`, and the `model_name` declared in the LiteLLM configuration as `model`.
+
+```json
+{
+  "provider": "OpenAI",
+  "api_key": {
+    "type": "Raw",
+    "secret": "sk-tock-litellm"
+  },
+  "model": "mxbai-embed-large",
+  "base_url": "http://litellm:4000/v1"
+}
+```
+
+For the embedding model, `check_embedding_ctx_length` depends on how LiteLLM calls the model:
+
+* with a provider that does not accept tokens, such as `ollama/`, LiteLLM turns the tokens sent by Tock back into
+  texts: the setting has no effect;
+* with the `openai/`, `azure/` or `hosted_vllm/` providers (an OpenAI-compatible server such as vLLM, TEI or the
+  `/v1` API of Ollama), LiteLLM forwards the OpenAI tokens as is: set `check_embedding_ctx_length` to `false` for a
+  model that is not an OpenAI model. Otherwise the model fails (Ollama: _"invalid input type"_) or reads the tokens with
+  its own vocabulary, and the similarity search gives poor results.
+
+With Ollama, set `drop_params: true` in the LiteLLM configuration: the OpenAI client sends an `encoding_format`
+parameter that Ollama does not support.
+
+The [tock-docker](https://github.com/theopenconversationkit/tock-docker) repository provides a
+`docker-compose-litellm-only.yml` file and a LiteLLM configuration for the Ollama of the host, to run with a RAG stack.
 
 ## Azure OpenAI
 
