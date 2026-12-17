@@ -1689,6 +1689,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="OpenAI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#via-litellm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Via LiteLLM
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4394,6 +4411,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="OpenAI">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#via-litellm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Via LiteLLM
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4626,10 +4660,37 @@
 </code></pre></div>
 <p><code>check_embedding_ctx_length</code> (facultatif, <code>true</code> par défaut) : les textes sont découpés en tokens avec le tokenizer
 d'OpenAI (tiktoken), tronçonnés pour tenir dans le contexte du modèle, et envoyés sous forme de tokens. Mettez-le à
-<code>false</code> pour un modèle d'embeddings qui n'est pas un modèle OpenAI, servi par une API compatible OpenAI (LiteLLM par
-exemple) : les textes sont alors envoyés tels quels, sinon le modèle reçoit des identifiants de tokens OpenAI qu'il ne
+<code>false</code> pour un modèle d'embeddings qui n'est pas un modèle OpenAI, servi par une API compatible OpenAI (voir <a href="#via-litellm">Via LiteLLM</a>) :
+les textes sont alors envoyés tels quels, sinon le modèle reçoit des identifiants de tokens OpenAI qu'il ne
 sait pas lire et la recherche par similarité donne de mauvais résultats. Le même réglage existe pour Azure OpenAI.
 Dans <em>Tock Studio</em>, c'est l'option <em>Check embedding context length</em>.</p>
+<h3 id="via-litellm">Via LiteLLM</h3>
+<p><a href="https://docs.litellm.ai/">LiteLLM</a> expose les modèles d'autres fournisseurs (Ollama, vLLM, Bedrock...) par une API
+compatible OpenAI : Tock les utilise alors avec le fournisseur <code>OpenAI</code>, l'URL de LiteLLM en <code>base_url</code>, la clé de
+LiteLLM en <code>api_key</code>, et le <code>model_name</code> déclaré dans la configuration de LiteLLM en <code>model</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"provider"</span><span class="p">:</span><span class="w"> </span><span class="s2">"OpenAI"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"api_key"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Raw"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"secret"</span><span class="p">:</span><span class="w"> </span><span class="s2">"sk-tock-litellm"</span>
+<span class="w">  </span><span class="p">},</span>
+<span class="w">  </span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mxbai-embed-large"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"base_url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"http://litellm:4000/v1"</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Pour le modèle d'embeddings, <code>check_embedding_ctx_length</code> dépend de la façon dont LiteLLM appelle le modèle :</p>
+<ul>
+<li>avec un fournisseur qui n'accepte pas de tokens, comme <code>ollama/</code>, LiteLLM retransforme en textes les tokens envoyés
+  par Tock : le réglage est sans effet ;</li>
+<li>avec les fournisseurs <code>openai/</code>, <code>azure/</code> ou <code>hosted_vllm/</code> (un serveur compatible OpenAI comme vLLM, TEI ou l'API
+  <code>/v1</code> d'Ollama), LiteLLM transmet les tokens OpenAI tels quels : mettez <code>check_embedding_ctx_length</code> à <code>false</code> pour un
+  modèle qui n'est pas un modèle OpenAI. Sinon le modèle échoue (Ollama : <em>"invalid input type"</em>) ou lit les tokens avec
+  son propre vocabulaire, et la recherche par similarité donne de mauvais résultats.</li>
+</ul>
+<p>Avec Ollama, ajoutez <code>drop_params: true</code> à la configuration de LiteLLM : le client OpenAI envoie un paramètre
+<code>encoding_format</code> qu'Ollama ne prend pas en charge.</p>
+<p>Le dépôt <a href="https://github.com/theopenconversationkit/tock-docker">tock-docker</a> fournit un fichier
+<code>docker-compose-litellm-only.yml</code> et une configuration de LiteLLM pour l'Ollama de l'hôte, à lancer avec une stack RAG.</p>
 <h2 id="azure-openai">Azure OpenAI</h2>
 <p>LLM (pour les embeddings, les mêmes réglages sans <code>temperature</code>) :</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
@@ -5016,7 +5077,7 @@ L'orchestrateur Gen AI les lit dans le même gestionnaire de secrets.</p>
     <span class="md-icon" title="Dernière mise à jour">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="17 décembre 2026 16:16:36 UTC">17 décembre 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="17 décembre 2026 16:22:38 UTC">17 décembre 2026</span>
   </span>
 
     
