@@ -54,7 +54,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  MAVEN_ARGS: -B -ntp -Daether.connector.http.retryHandler.count=5
+  # Maven Central answers 429 (Too Many Requests) to the runners: the resolver waits interval x 1, 2... between the
+  # tries, i.e. 75 s in all with the default interval (5 s) and 5 tries, too short. Here up to 12 minutes per artifact.
+  MAVEN_ARGS: >-
+    -B -ntp -Daether.connector.http.retryHandler.count=8 -Daether.connector.http.retryHandler.interval=20000
   # a release needs a manual run with dry-run unchecked: the pull requests and the other runs are dry runs
   DRY_RUN: ${{ github.event_name != 'workflow_dispatch' || inputs.dry-run }}
   RELEASE_DIR: ${{ github.workspace }}
