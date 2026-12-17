@@ -702,7 +702,15 @@ const EnginesConfigurations_Embedding: EnginesConfiguration[] = [
     params: [
       { key: 'apiKey', label: 'Api key', type: 'obfuscated', confirmExport: true },
       { key: 'baseUrl', label: 'Base url', type: 'text', defaultValue: 'https://api.openai.com/v1' },
-      { key: 'model', label: 'Model name', type: 'openlist', source: OpenAIEmbeddingModel }
+      { key: 'model', label: 'Model name', type: 'openlist', source: OpenAIEmbeddingModel },
+      {
+        key: 'checkEmbeddingCtxLength',
+        label: 'Check embedding context length',
+        type: 'boolean',
+        defaultValue: true,
+        information:
+          'Tokenize the texts with the OpenAI tiktoken tokenizer to fit the model context length. Uncheck it for a non-OpenAI model served through an OpenAI compatible API (LiteLLM...).'
+      }
     ]
   },
   {
@@ -713,7 +721,15 @@ const EnginesConfigurations_Embedding: EnginesConfiguration[] = [
       { key: 'apiVersion', label: 'Api version', type: 'openlist', source: AzureOpenAiApiVersionsList },
       { key: 'deploymentName', label: 'Deployment name', type: 'text' },
       { key: 'model', label: 'Model name', type: 'openlist', source: OpenAIEmbeddingModel },
-      { key: 'apiBase', label: 'Base url', type: 'obfuscated' }
+      { key: 'apiBase', label: 'Base url', type: 'obfuscated' },
+      {
+        key: 'checkEmbeddingCtxLength',
+        label: 'Check embedding context length',
+        type: 'boolean',
+        defaultValue: true,
+        information:
+          'Tokenize the texts with the OpenAI tiktoken tokenizer to fit the model context length. Uncheck it for a non-OpenAI model served through an OpenAI compatible API (LiteLLM...).'
+      }
     ]
   },
   {

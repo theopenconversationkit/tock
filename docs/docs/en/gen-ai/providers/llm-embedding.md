@@ -61,6 +61,12 @@ Embedding:
 }
 ```
 
+`check_embedding_ctx_length` (optional, default `true`): the texts are tokenized with the OpenAI tokenizer
+(tiktoken), split to fit the context length of the model, and sent as tokens. Set it to `false` for an embedding model
+that is not an OpenAI model, served through an OpenAI-compatible API (LiteLLM for instance): the texts are then sent as
+is, otherwise the model receives OpenAI token ids it cannot read and the similarity search gives poor results.
+The same setting exists for Azure OpenAI. In _Tock Studio_, it is the _Check embedding context length_ option.
+
 ## Azure OpenAI
 
 LLM (for embeddings, the same settings without `temperature`):

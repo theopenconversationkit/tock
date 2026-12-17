@@ -45,3 +45,10 @@ class OpenAIEMSetting(BaseEMSetting):
         examples=['https://api.openai.com/v1'],
         default='https://api.openai.com/v1',
     )
+    check_embedding_ctx_length: bool = Field(
+        description='If True, the texts are tokenized with the OpenAI tiktoken tokenizer, split to fit the context '
+        'length of the model, and sent as tokens. Set it to False when the model is not an OpenAI model '
+        '(for instance behind an OpenAI compatible proxy like LiteLLM): the texts are then sent as is.',
+        examples=[True],
+        default=True,
+    )

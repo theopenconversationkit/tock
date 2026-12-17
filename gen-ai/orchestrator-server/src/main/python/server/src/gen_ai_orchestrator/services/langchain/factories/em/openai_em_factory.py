@@ -47,6 +47,7 @@ class OpenAIEMFactory(LangChainEMFactory):
             base_url=self.setting.base_url,
             model=self.setting.model,
             timeout=application_settings.em_provider_timeout,
+            check_embedding_ctx_length=self.setting.check_embedding_ctx_length,
         )
 
     @openai_exception_handler(provider='OpenAI')
