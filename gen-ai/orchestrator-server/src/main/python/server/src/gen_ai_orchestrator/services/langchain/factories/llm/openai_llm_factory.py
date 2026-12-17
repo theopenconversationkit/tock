@@ -17,8 +17,7 @@
 from typing import Optional
 
 from langchain_core.language_models import BaseLanguageModel
-from langchain_core.runnables import Runnable
-from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_core.runnables.utils import Input, Output
 from langchain_openai import ChatOpenAI
 

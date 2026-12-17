@@ -87,9 +87,9 @@ from gen_ai_orchestrator.services.langchain.rag_chain_builder import (
     RetrievalTrace,
     SimilarityRetriever,
     build_question_condensation_chain,
-    get_condensing_llm,
     compress_documents_with_fallback,
     get_chunk_identifier,
+    get_condensing_llm,
     get_document_key,
 )
 from gen_ai_orchestrator.services.langchain.rag_response_builder import (

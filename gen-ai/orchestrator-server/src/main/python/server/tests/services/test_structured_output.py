@@ -51,6 +51,7 @@ from gen_ai_orchestrator.services.langchain.factories.llm.openai_llm_factory imp
     OpenAILLMFactory,
 )
 
+
 def _make(exc):
     if exc is LengthFinishReasonError:
         return exc(completion=MagicMock())

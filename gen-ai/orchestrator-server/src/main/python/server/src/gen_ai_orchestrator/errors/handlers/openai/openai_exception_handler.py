@@ -18,12 +18,12 @@ import inspect
 import logging
 
 from openai import (
-    ContentFilterFinishReasonError,
-    LengthFinishReasonError,
     APIConnectionError,
     APIError,
     AuthenticationError,
     BadRequestError,
+    ContentFilterFinishReasonError,
+    LengthFinishReasonError,
     NotFoundError,
     OpenAIError,
 )
