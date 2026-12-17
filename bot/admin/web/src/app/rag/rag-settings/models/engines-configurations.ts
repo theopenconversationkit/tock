@@ -708,6 +708,7 @@ const EnginesConfigurations_Embedding: EnginesConfiguration[] = [
         label: 'Check embedding context length',
         type: 'boolean',
         defaultValue: true,
+        required: false,
         information:
           'Tokenize the texts with the OpenAI tiktoken tokenizer to fit the model context length. Uncheck it for a non-OpenAI model served through an OpenAI compatible API (LiteLLM...).'
       }
@@ -727,6 +728,7 @@ const EnginesConfigurations_Embedding: EnginesConfiguration[] = [
         label: 'Check embedding context length',
         type: 'boolean',
         defaultValue: true,
+        required: false,
         information:
           'Tokenize the texts with the OpenAI tiktoken tokenizer to fit the model context length. Uncheck it for a non-OpenAI model served through an OpenAI compatible API (LiteLLM...).'
       }
