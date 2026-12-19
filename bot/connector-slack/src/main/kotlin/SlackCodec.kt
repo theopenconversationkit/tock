@@ -16,15 +16,12 @@
 
 package ai.tock.bot.connector.slack
 
-import io.vertx.core.json.JsonObject
-import io.vertx.ext.web.RoutingContext
+import ai.tock.shared.jackson.mapper
 import mu.KotlinLogging
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
 private val logger = KotlinLogging.logger {}
-
-internal fun RoutingContext.convertUrlEncodedStringToJson(): String = parseJson(body().asString())
 
 /**
  * Converts the form-urlencoded body of a Slack outgoing webhook (`tock_slack_old_api_style`) to JSON.
@@ -33,14 +30,15 @@ internal fun RoutingContext.convertUrlEncodedStringToJson(): String = parseJson(
  */
 internal fun parseJson(body: String): String {
     logger.trace { "unparsed body from slack: $body" }
-    val jsonObject = JsonObject()
+    // the order of the keys, as the Vert.x JsonObject did
+    val jsonObject = linkedMapOf<String, String>()
     body.split("&").filter { it.isNotEmpty() }.forEach { pair ->
         val separator = pair.indexOf('=')
         val key = if (separator < 0) pair else pair.substring(0, separator)
         val value = if (separator < 0) "" else pair.substring(separator + 1)
-        jsonObject.put(decode(key), decode(value))
+        jsonObject[decode(key)] = decode(value)
     }
-    return jsonObject.toString()
+    return mapper.writeValueAsString(jsonObject)
 }
 
 private fun decode(value: String): String = URLDecoder.decode(value, StandardCharsets.UTF_8)
