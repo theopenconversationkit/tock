@@ -44,11 +44,13 @@ class RestConnectorRoutesTest {
     private fun post(
         filter: HttpRequestFilter = HttpRequestFilter.acceptAll,
         answer: Boolean = true,
+        path: String = "/rest/fr",
     ) = runBlocking {
         every { controller.handle(any(), capture(data)) } answers {
             val action = firstArg<Action>()
             val callback = data.captured.callback as RestConnectorCallback
             if (answer) {
+                callback.sendStreamedToken("wor")
                 callback.actions += SendSentence(PlayerId("bot", PlayerType.bot), "rest", action.playerId, "world")
                 callback.eventAnswered(action)
             } else {
@@ -57,8 +59,13 @@ class RestConnectorRoutesTest {
         }
         val connector = RestConnector("rest", "/rest", filter)
         val body = mapper.writeValueAsBytes(MessageRequest("user", "bot", Sentence("hello"), ConnectorType.rest))
-        connector.routes(controller, filter).handle(HttpRequest(HttpMethod.POST, "/rest/fr", body = body))
+        connector.routes(controller, filter).handle(HttpRequest(HttpMethod.POST, path, body = body))
     }
+
+    private fun stream(answer: Boolean = true) =
+        post(answer = answer, path = "/rest/fr/stream").let { response ->
+            response to String(runBlocking { response.bufferedBody() })
+        }
 
     @Test
     fun `GIVEN a message WHEN the bot answers THEN the answer is the JSON of the bot messages`() {
@@ -74,6 +81,28 @@ class RestConnectorRoutesTest {
     @Test
     fun `GIVEN a message WHEN the bot has no answer THEN the answer is a 500`() {
         assertEquals(500, post(answer = false).status)
+    }
+
+    @Test
+    fun `GIVEN a streamed message WHEN the bot answers THEN the events are the tokens then the answer`() {
+        val (response, events) = stream()
+
+        assertEquals(200, response.status)
+        assertEquals(listOf("text/event-stream;charset=UTF-8"), response.headers["Content-Type"])
+        val (token, answer) = events.trimEnd().split("\n\n")
+        assertEquals("event: token\ndata: {\"content\":\"wor\"}", token)
+        assertTrue(answer.startsWith("event: answer\ndata: "))
+        val json = mapper.readTree(answer.substringAfter("data: "))
+        assertEquals("world", json["messages"][0]["text"].asText())
+        assertTrue((data.captured.callback as RestConnectorCallback).streaming)
+    }
+
+    @Test
+    fun `GIVEN a streamed message WHEN the bot has no answer THEN the event is an error`() {
+        val (response, events) = stream(answer = false)
+
+        assertEquals(200, response.status)
+        assertEquals("event: error\ndata: {\"error\":\"no response available\"}\n\n", events)
     }
 
     @Test

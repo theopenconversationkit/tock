@@ -44,6 +44,7 @@ import ai.tock.shared.booleanProperty
 import ai.tock.shared.error
 import ai.tock.shared.http.HttpResponse
 import ai.tock.shared.http.HttpRoutes
+import ai.tock.shared.http.ServerSentEvents
 import ai.tock.shared.jackson.mapper
 import ai.tock.shared.security.HttpRequestFilter
 import ai.tock.shared.security.RequestFilter
@@ -100,8 +101,9 @@ class RestConnector private constructor(
     }
 
     /**
-     * The route of the messages. It answers as the former Vert.x handler did: 403 for a refused request, the JSON
-     * of the answer once the bot has answered, and 500 when it has no answer.
+     * The routes of the messages. The first answers as the former Vert.x handler did: 403 for a refused request, the
+     * JSON of the answer once the bot has answered, and 500 when it has no answer. The second (`/stream`) answers
+     * server-sent events: the tokens of the answer, then the answer or the error.
      */
     internal fun routes(
         controller: ConnectorController,
@@ -138,7 +140,61 @@ class RestConnector private constructor(
                 }
                 response.await()
             }
+
+            post("$path/:locale/stream") { request ->
+                if (!filter.accept(request)) {
+                    return@post HttpResponse.status(403)
+                }
+                val response = DeferredHttpResponse()
+                try {
+                    // blocking, as the former Vert.x route: not on the event loop of the server
+                    withContext(Dispatchers.IO) {
+                        handleMessage(
+                            controller,
+                            request.bodyAsString,
+                            checkNotNull(request.pathParameter("locale")),
+                            StreamResponder(response),
+                            streaming = true,
+                        )
+                    }
+                } catch (t: Throwable) {
+                    logger.error(t)
+                    response.fail(t)
+                }
+                response.await(responseTimeout)
+            }
         }
+
+    /**
+     * The responder of the `/stream` route: the stream starts with its first event, so that the route answers 504
+     * when the bot sends nothing in time.
+     */
+    private class StreamResponder(
+        private val response: DeferredHttpResponse,
+    ) : RestResponder {
+        override fun answer(json: String) {
+            sendEvent("answer", json)
+            endEvents()
+        }
+
+        override fun fail(throwable: Throwable) {
+            logger.error(throwable)
+            response.fail(throwable)
+        }
+
+        override fun sendEvent(
+            event: String,
+            data: String,
+        ) {
+            response.startStream(headers = ServerSentEvents.headers)
+            response.write("event: $event\ndata: $data\n\n")
+        }
+
+        override fun endEvents() {
+            response.startStream(headers = ServerSentEvents.headers)
+            response.close()
+        }
+    }
 
     /** The answer of a failed Vert.x route. */
     private fun internalServerError() = HttpResponse.text("Internal Server Error", 500)
