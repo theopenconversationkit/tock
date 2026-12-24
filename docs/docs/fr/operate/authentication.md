@@ -93,6 +93,8 @@ Voici les propriétés, avec des exemples de valeurs :
 | `tock_oauth2_userinfo_path` | `/oauth2/userInfo` | Chemin relatif pour récupérer les userinfo |
 | `tock_oauth2_proxy_host` |  | Hôte du proxy (ne pas indiquer si pas de proxy) |
 | `tock_oauth2_proxy_port` |  | Port optionnel du proxy |
+| `tock_oauth2_proxy_username` |  | Utilisateur optionnel du proxy |
+| `tock_oauth2_proxy_password` |  | Mot de passe optionnel du proxy |
 | `tock_oauth2_user_role_attribute` | `custom:roles` | Attribut lu dans le token pour le mapping du rôle |
 | `tock_oauth2_scopes` | `openid,profile,email` | Scopes demandés à la connexion (séparés par des virgules) |
 | `tock_custom_roles_mapping` |  | Lien entre les profils OAuth et les rôles Tock |
