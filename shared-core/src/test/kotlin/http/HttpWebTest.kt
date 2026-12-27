@@ -115,6 +115,35 @@ class HttpWebTest {
     }
 
     @Test
+    fun `GIVEN CORS rules without allowed headers WHEN a preflight asks for headers THEN they are allowed, as Vert_x does`() {
+        val withoutHeaders = HttpCors("https://.*\\.tock\\.ai", setOf(HttpMethod.POST), emptySet(), allowCredentials = false)
+        val preflight =
+            runBlocking {
+                withoutHeaders.handle(
+                    HttpRequest(
+                        HttpMethod.OPTIONS,
+                        "/web",
+                        headers =
+                            mapOf(
+                                "Origin" to listOf("https://www.tock.ai"),
+                                "Access-Control-Request-Method" to listOf("POST"),
+                                "Access-Control-Request-Headers" to listOf("content-type,x-custom"),
+                            ),
+                    ),
+                ) { HttpResponse.text("ok") }
+            }
+
+        assertEquals(204, preflight.status)
+        assertEquals(listOf("content-type,x-custom"), preflight.headers["Access-Control-Allow-Headers"])
+        // the configured headers, otherwise
+        assertEquals(
+            listOf("Content-Type"),
+            cors(HttpMethod.OPTIONS, mapOf("Origin" to "https://www.tock.ai", "Access-Control-Request-Method" to "POST", "Access-Control-Request-Headers" to "x-custom"))
+                .headers["Access-Control-Allow-Headers"],
+        )
+    }
+
+    @Test
     fun `GIVEN a deferred response WHEN it is completed or streamed THEN the route answers it`() {
         runBlocking {
             val completed = DeferredHttpResponse()

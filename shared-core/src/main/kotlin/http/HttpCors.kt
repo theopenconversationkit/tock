@@ -19,7 +19,7 @@ package ai.tock.shared.http
 /**
  * The CORS rules of routes, as the CorsHandler of Vert.x applies them:
  * - a preflight request (OPTIONS with `Access-Control-Request-Method`) is answered 204 with the allowed methods
- *   and headers;
+ *   and headers (without allowed headers, the requested ones);
  * - a request whose `Origin` does not match [originPattern] is refused (403);
  * - the response to an allowed origin gets `Access-Control-Allow-Origin` (the origin) and, with
  *   [allowCredentials], `Access-Control-Allow-Credentials`.
@@ -45,7 +45,11 @@ class HttpCors(
             return allowOrigin(
                 HttpResponse(204)
                     .withHeader("Access-Control-Allow-Methods", allowedMethods.joinToString(",") { it.name })
-                    .let { if (allowedHeaders.isEmpty()) it else it.withHeader("Access-Control-Allow-Headers", allowedHeaders.joinToString(",")) },
+                    .let { response ->
+                        // without allowed headers, the requested ones are allowed, as with the Vert.x CorsHandler
+                        val headers = if (allowedHeaders.isEmpty()) request.header("Access-Control-Request-Headers") else allowedHeaders.joinToString(",")
+                        if (headers.isNullOrEmpty()) response else response.withHeader("Access-Control-Allow-Headers", headers)
+                    },
                 requestOrigin,
             )
         }
