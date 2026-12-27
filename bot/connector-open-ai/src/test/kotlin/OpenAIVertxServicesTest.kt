@@ -136,4 +136,20 @@ class OpenAIVertxServicesTest {
         assertEquals(500, get("/openai/custom").statusCode())
         assertEquals("custom user", get("/openai/custom", authorization = "user").body())
     }
+
+    @Test
+    fun `GIVEN a security without Vert_x handler WHEN a route under the path is called with an unknown method THEN the answer is a 405`() {
+        serve(tokenSecurity)
+
+        val response =
+            client.send(
+                HttpRequest
+                    .newBuilder(URI("http://localhost:$port/openai/custom"))
+                    .method("PROPFIND", HttpRequest.BodyPublishers.noBody())
+                    .build(),
+                BodyHandlers.ofString(),
+            )
+
+        assertEquals(405, response.statusCode())
+    }
 }

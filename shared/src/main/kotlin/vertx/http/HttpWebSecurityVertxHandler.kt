@@ -16,6 +16,7 @@
 
 package ai.tock.shared.vertx.http
 
+import ai.tock.shared.http.HttpMethod
 import ai.tock.shared.security.auth.spi.HttpWebSecurity
 import ai.tock.shared.security.auth.spi.HttpWebSecurityContext
 import ai.tock.shared.security.auth.spi.TOCK_USER_ID
@@ -26,7 +27,8 @@ import mu.KotlinLogging
 /**
  * A Vert.x handler that authenticates the request with [security], as the server independent routes do: the user
  * id under [TOCK_USER_ID] and the attributes in the routing context, as the Vert.x security handlers put them, and
- * the cookies on the response. A failed authentication fails the request (500).
+ * the cookies on the response. A failed authentication fails the request (500), and a method that
+ * [HttpMethod] does not know answers 405.
  */
 class HttpWebSecurityVertxHandler(
     private val security: HttpWebSecurity,
@@ -35,6 +37,11 @@ class HttpWebSecurityVertxHandler(
     private val logger = KotlinLogging.logger {}
 
     override fun handle(context: RoutingContext) {
+        // a method that the server independent requests do not know (TRACE, PROPFIND...) answers no route
+        if (HttpMethod.entries.none { it.name == context.request().method().name() }) {
+            context.fail(405)
+            return
+        }
         val request = context.toHttpRequest()
         // the body is read by a handler after this one (a BodyHandler): it must not be received during the
         // authentication, as with the authentication handlers of Vert.x
