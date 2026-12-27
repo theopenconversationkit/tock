@@ -29,11 +29,32 @@ import ai.tock.bot.engine.event.Event
 import ai.tock.bot.engine.message.DebugMessage
 import ai.tock.bot.engine.message.Message
 import ai.tock.shared.jackson.mapper
-import ai.tock.shared.vertx.sendSseEvent
-import io.vertx.ext.web.RoutingContext
 import mu.KotlinLogging
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * Sends the answer of a [RestConnector] request, whatever the server.
+ */
+internal interface RestResponder {
+    /** Answers the JSON of the [MessageResponse]. */
+    fun answer(json: String)
+
+    /** Fails the request: no answer is available. */
+    fun fail(throwable: Throwable)
+
+    /**
+     * Sends a server-sent event of a streamed request. It may be called from a thread
+     * that is not the one of the request (the tokens of the orchestrator).
+     */
+    fun sendEvent(
+        event: String,
+        data: String,
+    ): Unit = throw UnsupportedOperationException("not a streamed request")
+
+    /** Ends the server-sent events of a streamed request. */
+    fun endEvents(): Unit = throw UnsupportedOperationException("not a streamed request")
+}
 
 /**
  * [ConnectorCallback] for [RestConnector].
@@ -41,7 +62,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 internal class RestConnectorCallback(
     applicationId: String,
     connectorType: ConnectorType,
-    val context: RoutingContext,
+    val responder: RestResponder,
     val testContext: TestBehaviour?,
     val locale: Locale,
     private val userAction: Action,
@@ -52,31 +73,15 @@ internal class RestConnectorCallback(
         private val logger = KotlinLogging.logger {}
     }
 
-    /**
-     * Writes a raw SSE chunk on the Vert.x event loop.
-     *
-     * Token callbacks run on a foreign thread (the orchestrator SSE background thread);
-     * writing a Vert.x response from a non-event-loop thread does not get flushed until the
-     * next event-loop activity, which batches all tokens together. Marshalling every SSE
-     * write onto the context serializes them in order and flushes each chunk immediately.
-     */
     private fun writeSseEvent(
         event: String,
         data: String,
     ) {
-        context.vertx().runOnContext {
-            if (!context.response().ended()) {
-                context.response().sendSseEvent(event, data)
-            }
-        }
+        responder.sendEvent(event, data)
     }
 
     private fun endSse() {
-        context.vertx().runOnContext {
-            if (!context.response().ended()) {
-                context.response().end()
-            }
-        }
+        responder.endEvents()
     }
 
     override fun sendStreamedToken(content: String) {
@@ -117,7 +122,7 @@ internal class RestConnectorCallback(
 
     private fun sendClassicAnswer(throwable: Throwable?) {
         if (actions.isEmpty()) {
-            context.fail(throwable ?: IllegalStateException("no response available"))
+            responder.fail(throwable ?: IllegalStateException("no response available"))
         } else {
             val nlpStats = if (checkNlpStats) (userAction as? SendSentence)?.nlpStats else null
             val ragDebug = actions.filterIsInstance<SendSentenceWithFootnotes>().lastOrNull()?.ragDebug
@@ -133,7 +138,7 @@ internal class RestConnectorCallback(
                     ),
                 )
             logger.debug { "response : $r" }
-            context.response().end(r)
+            responder.answer(r)
         }
     }
 

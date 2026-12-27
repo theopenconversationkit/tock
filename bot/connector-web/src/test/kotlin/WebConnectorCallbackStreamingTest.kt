@@ -43,7 +43,7 @@ class WebConnectorCallbackStreamingTest {
         applicationId = "app",
         errorListener = null,
         locale = java.util.Locale.FRENCH,
-        context = null,
+        responder = null,
         metadata = java.util.concurrent.ConcurrentHashMap(mapOf(RESPONSE_ID_METADATA to "r1")),
         webMapper = webMapper,
         eventId = "e1",
@@ -101,8 +101,6 @@ class WebConnectorCallbackStreamingTest {
             io.vertx.core.Vertx
                 .vertx()
         try {
-            val routingContext = io.mockk.mockk<io.vertx.ext.web.RoutingContext>()
-            io.mockk.every { routingContext.vertx() } returns vertx
             val order = java.util.concurrent.CopyOnWriteArrayList<String>()
             val done = java.util.concurrent.CountDownLatch(1)
             val callback =
@@ -110,13 +108,14 @@ class WebConnectorCallbackStreamingTest {
                     applicationId = "app",
                     errorListener = null,
                     locale = java.util.Locale.FRENCH,
-                    context = routingContext,
+                    responder = null,
                     metadata = java.util.concurrent.ConcurrentHashMap(mapOf(RESPONSE_ID_METADATA to "r1")),
                     webMapper = webMapper,
                     eventId = "e1",
                     messageProcessor = WebMessageProcessor(false),
                     streamedResponse = false,
                     sseTokenSender = { order.add(it.responses.single().text ?: "") },
+                    streamScheduler = WebVertxServices.streamScheduler(vertx),
                 )
             repeat(50) { callback.sendStreamedToken("a") }
             callback.sendFinalOverSse {
@@ -266,8 +265,6 @@ class WebConnectorCallbackStreamingTest {
             io.vertx.core.Vertx
                 .vertx()
         try {
-            val routingContext = io.mockk.mockk<io.vertx.ext.web.RoutingContext>()
-            io.mockk.every { routingContext.vertx() } returns vertx
             val received = java.util.concurrent.CopyOnWriteArrayList<String>()
             val trailing = java.util.concurrent.CountDownLatch(1)
             val callback =
@@ -275,7 +272,7 @@ class WebConnectorCallbackStreamingTest {
                     applicationId = "app",
                     errorListener = null,
                     locale = java.util.Locale.FRENCH,
-                    context = routingContext,
+                    responder = null,
                     metadata = java.util.concurrent.ConcurrentHashMap(mapOf(RESPONSE_ID_METADATA to "r1")),
                     webMapper = webMapper,
                     eventId = "e1",
@@ -286,6 +283,7 @@ class WebConnectorCallbackStreamingTest {
                         if (received.size == 2) trailing.countDown()
                     },
                     minFrameIntervalMs = 40,
+                    streamScheduler = WebVertxServices.streamScheduler(vertx),
                 )
             // First token goes out immediately; the second is throttled but must be flushed by the trailing frame.
             callback.sendStreamedToken("Hel")

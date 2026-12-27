@@ -12,6 +12,11 @@ The complete list of changes (pull requests, contributors) is available in the
 Tock versions follow the `YY.M.patch` scheme: `26.3.x` is the release line started in March 2026.
 Artifacts are published on [Maven Central](https://central.sonatype.com/namespace/ai.tock) under the `ai.tock` group.
 
+## 26.9.4 (unreleased)
+
+* Connectors: the callbacks of Alcmeon and iAdvize change, and the connector routes answer 504 after a configurable
+  timeout (see [Upgrade](../operate/upgrade.md#2694))
+
 ## 26.9.2 (2026-11-30)
 
 * _Tock Studio_:
