@@ -68,26 +68,40 @@ class DeferredHttpResponse {
         val keepAliveChunk = keepAlive?.toByteArray(StandardCharsets.UTF_8)
         response.complete(
             HttpResponse(status, headers) { writer ->
-                prelude?.let { writer.write(it.toByteArray(StandardCharsets.UTF_8)) }
-                while (true) {
-                    val result =
-                        if (keepAliveChunk == null) {
-                            chunks.receiveCatching()
-                        } else {
-                            receiveOrKeepAlive(keepAliveDelay) ?: run {
-                                writer.write(keepAliveChunk)
-                                null
-                            }
-                        } ?: continue
-                    if (result.isClosed) {
-                        // a stream ended by fail: the server aborts the response
-                        result.exceptionOrNull()?.let { throw it }
-                        break
-                    }
-                    writer.write(result.getOrThrow())
+                try {
+                    writeStream(writer, prelude, keepAliveChunk, keepAliveDelay)
+                } finally {
+                    // a client gone (the writer failed): the later chunks are dropped rather than queued
+                    chunks.cancel()
                 }
             },
         )
+    }
+
+    private suspend fun writeStream(
+        writer: HttpBodyWriter,
+        prelude: String?,
+        keepAliveChunk: ByteArray?,
+        keepAliveDelay: Duration,
+    ) {
+        prelude?.let { writer.write(it.toByteArray(StandardCharsets.UTF_8)) }
+        while (true) {
+            val result =
+                if (keepAliveChunk == null) {
+                    chunks.receiveCatching()
+                } else {
+                    receiveOrKeepAlive(keepAliveDelay) ?: run {
+                        writer.write(keepAliveChunk)
+                        null
+                    }
+                } ?: continue
+            if (result.isClosed) {
+                // a stream ended by fail: the server aborts the response
+                result.exceptionOrNull()?.let { throw it }
+                break
+            }
+            writer.write(result.getOrThrow())
+        }
     }
 
     /**
