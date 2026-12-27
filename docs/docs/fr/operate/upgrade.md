@@ -47,7 +47,9 @@ pas de Vert.x : une story qui lit `connectorData.callback` y trouve un autre obj
 limite : après 300 secondes sans réponse (ou, pour une réponse streamée, sans son premier événement), elles répondent
 `504 Gateway Timeout`. Le délai se règle par `tock_web_response_timeout_seconds`,
 `tock_openai_response_timeout_seconds`, `tock_alcmeon_response_timeout_seconds`, `tock_rest_response_timeout_seconds`
-et `tock_iadvize_response_timeout_seconds`.
+et `tock_iadvize_response_timeout_seconds`. Les flux qui démarrent avec la requête, comme avant, n'ont pas de délai :
+les server-sent events directs du connecteur Web (`<path>/sse/direct`) et les chat completions streamées du connecteur
+OpenAI.
 
 ### 26.9.1
 

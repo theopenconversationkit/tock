@@ -47,7 +47,9 @@ Vert.x, so a story that reads `connectorData.callback` gets a different object:
 bot without limit: past 300 seconds without an answer (or, for a streamed answer, without its first event), they
 answer `504 Gateway Timeout`. Set the timeout with `tock_web_response_timeout_seconds`,
 `tock_openai_response_timeout_seconds`, `tock_alcmeon_response_timeout_seconds`, `tock_rest_response_timeout_seconds`
-and `tock_iadvize_response_timeout_seconds`.
+and `tock_iadvize_response_timeout_seconds`. The streams that start with the request, as before, have no timeout: the
+direct server-sent events of the Web connector (`<path>/sse/direct`) and the streamed chat completions of the OpenAI
+connector.
 
 ### 26.9.1
 
