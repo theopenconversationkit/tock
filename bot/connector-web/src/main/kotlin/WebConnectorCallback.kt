@@ -17,6 +17,7 @@
 package ai.tock.bot.connector.web
 
 import ai.tock.bot.connector.ConnectorCallbackBase
+import ai.tock.bot.engine.BotRepository
 import ai.tock.bot.engine.action.Action
 import ai.tock.bot.engine.action.SendSentence
 import ai.tock.bot.engine.event.Event
@@ -27,6 +28,7 @@ import ai.tock.bot.engine.event.MetadataEvent.Companion.STREAM_PARTIAL_METADATA
 import ai.tock.bot.engine.event.MetadataEvent.Companion.STREAM_REPLACE_METADATA
 import ai.tock.bot.engine.event.MetadataEvent.Companion.STREAM_RESPONSE_METADATA
 import ai.tock.bot.engine.event.hasStreamMetadata
+import ai.tock.bot.engine.monitoring.RequestTimerData
 import ai.tock.shared.booleanProperty
 import ai.tock.shared.longProperty
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -34,6 +36,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Metadata of a partial frame that only carries the end of the rendered text (instead of the whole text so far):
@@ -93,6 +96,8 @@ internal class WebConnectorCallback(
     requestId: String? = null,
     private val minFrameIntervalMs: Long = 0,
     private val streamScheduler: WebStreamScheduler? = null,
+    /** The `web_webhook` measure of a request whose processing is detached from the route: ended with it. */
+    webhookTimerData: RequestTimerData? = null,
 ) : ConnectorCallbackBase(applicationId, webConnectorType, errorListener) {
     init {
         if (!requestId.isNullOrBlank()) metadata[REQUEST_ID_METADATA] = requestId
@@ -118,6 +123,8 @@ internal class WebConnectorCallback(
 
     // Rendered text of the previous partial frame, to send only what changed in delta mode
     private var lastRenderedText = ""
+
+    private val webhookTimer = AtomicReference(webhookTimerData)
 
     /** Whether the JSON response is sent, or the request failed: the request is answered once. */
     private val answered = AtomicBoolean(false)
@@ -303,7 +310,22 @@ internal class WebConnectorCallback(
 
     override fun eventSkipped(event: Event) {
         super.eventSkipped(event)
+        endWebhookTimer()
         sendResponse()
+    }
+
+    override fun eventAnswered(event: Event) {
+        super.eventAnswered(event)
+        // the response waits for the last answer: an event listener may have passed the event on to a story
+        endWebhookTimer()
+    }
+
+    /** Ends the `web_webhook` measure of a detached request, once: the processing of the bot is over. */
+    private fun endWebhookTimer(throwable: Throwable? = null) {
+        webhookTimer.getAndSet(null)?.let { timerData ->
+            throwable?.let { BotRepository.requestTimer.throwable(it, timerData) }
+            BotRepository.requestTimer.end(timerData)
+        }
     }
 
     override fun exceptionThrown(
@@ -311,6 +333,7 @@ internal class WebConnectorCallback(
         throwable: Throwable,
     ) {
         super.exceptionThrown(event, throwable)
+        endWebhookTimer(throwable)
         // a started stream has already sent the error message of the bot: it stays open, as on master, rather than
         // being aborted after it
         if (streamStarted.get()) {

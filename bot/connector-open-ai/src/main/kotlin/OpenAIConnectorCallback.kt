@@ -17,17 +17,20 @@
 package ai.tock.bot.connector.openai
 
 import ai.tock.bot.connector.ConnectorCallbackBase
+import ai.tock.bot.engine.BotRepository
 import ai.tock.bot.engine.action.Action
 import ai.tock.bot.engine.action.SendSentence
 import ai.tock.bot.engine.event.Event
 import ai.tock.bot.engine.event.MetadataEvent
 import ai.tock.bot.engine.event.hasStreamMetadata
+import ai.tock.bot.engine.monitoring.RequestTimerData
 import ai.tock.shared.serialization.writeJson
 import io.vertx.ext.web.RoutingContext
 import mu.KotlinLogging
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -40,7 +43,11 @@ class OpenAIConnectorCallback internal constructor(
     private val metadata: MutableMap<String, String> = ConcurrentHashMap(),
     private val eventId: String,
     internal val streamedResponse: Boolean,
+    /** The `openai_webhook` measure of a request whose processing is detached from the route: ended with it. */
+    webhookTimerData: RequestTimerData? = null,
 ) : ConnectorCallbackBase(applicationId, openAIConnectorType) {
+    private val webhookTimer = AtomicReference(webhookTimerData)
+
     /** The callback of a Vert.x route: the former constructor. */
     constructor(
         applicationId: String,
@@ -64,7 +71,22 @@ class OpenAIConnectorCallback internal constructor(
 
     override fun eventSkipped(event: Event) {
         super.eventSkipped(event)
+        endWebhookTimer()
         answerIfPending()
+    }
+
+    override fun eventAnswered(event: Event) {
+        super.eventAnswered(event)
+        // the response waits for the last answer: an event listener may have passed the event on to a story
+        endWebhookTimer()
+    }
+
+    /** Ends the `openai_webhook` measure of a detached request, once: the processing of the bot is over. */
+    private fun endWebhookTimer(throwable: Throwable? = null) {
+        webhookTimer.getAndSet(null)?.let { timerData ->
+            throwable?.let { BotRepository.requestTimer.throwable(it, timerData) }
+            BotRepository.requestTimer.end(timerData)
+        }
     }
 
     override fun exceptionThrown(
@@ -72,6 +94,7 @@ class OpenAIConnectorCallback internal constructor(
         throwable: Throwable,
     ) {
         super.exceptionThrown(event, throwable)
+        endWebhookTimer(throwable)
         if (answered.compareAndSet(false, true)) responder?.fail(throwable)
     }
 

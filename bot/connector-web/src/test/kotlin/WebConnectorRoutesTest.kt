@@ -17,11 +17,14 @@
 package ai.tock.bot.connector.web
 
 import ai.tock.bot.connector.ConnectorData
+import ai.tock.bot.engine.BotRepository
 import ai.tock.bot.engine.ConnectorController
 import ai.tock.bot.engine.action.Action
 import ai.tock.bot.engine.action.ActionMetadata
 import ai.tock.bot.engine.action.SendSentence
 import ai.tock.bot.engine.event.Event
+import ai.tock.bot.engine.monitoring.RequestTimer
+import ai.tock.bot.engine.monitoring.RequestTimerData
 import ai.tock.bot.engine.user.PlayerId
 import ai.tock.bot.engine.user.PlayerType
 import ai.tock.shared.http.DeferredHttpResponse
@@ -234,6 +237,34 @@ class WebConnectorRoutesTest {
             callback.sendResponse()
 
             assertEquals("welcome", mapper.readTree(response.await().body)["responses"][0]["text"].asText())
+        }
+
+    @Test
+    fun `GIVEN a message WHEN the bot processes it THEN web_webhook measures the whole processing, as on master`() =
+        runTest {
+            val ended = mutableListOf<RequestTimerData>()
+            val timer = BotRepository.requestTimer
+            BotRepository.requestTimer =
+                object : RequestTimer {
+                    override fun end(data: RequestTimerData) {
+                        ended += data
+                    }
+                }
+            try {
+                val (response, callback) = postDetached()
+                callback.addAction(
+                    SendSentence(PlayerId("bot", PlayerType.bot), "web", PlayerId("u"), "hello", metadata = ActionMetadata(lastAnswer = true)),
+                )
+                callback.sendResponse()
+                assertEquals(200, response.await().status)
+                assertTrue(ended.none { it.type == "web_webhook" }, "measured until the answer only")
+
+                callback.eventAnswered(event.captured)
+
+                assertEquals(1, ended.count { it.type == "web_webhook" && !it.error })
+            } finally {
+                BotRepository.requestTimer = timer
+            }
         }
 
     @Test

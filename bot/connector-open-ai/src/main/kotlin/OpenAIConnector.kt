@@ -34,6 +34,7 @@ import ai.tock.bot.engine.action.ActionNotificationType
 import ai.tock.bot.engine.action.SendChoice
 import ai.tock.bot.engine.event.Event
 import ai.tock.bot.engine.event.MetadataEvent
+import ai.tock.bot.engine.monitoring.RequestTimerData
 import ai.tock.bot.engine.user.PlayerId
 import ai.tock.bot.engine.user.PlayerType.bot
 import ai.tock.bot.engine.user.UserPreferences
@@ -173,25 +174,10 @@ class OpenAIConnector internal constructor(
                     logger.warn { "null body for chat completion" }
                     HttpResponse.text("Internal Server Error", 500)
                 } else {
-                    timed {
-                        handleRequest(controller, body, request.header("X-OpenWebUI-Chat-Id"), request.header("Accept-Language"), HttpOpenAIResponder(response), detached = true)
-                        response.await(responseTimeout)
-                    }
+                    handleRequest(controller, body, request.header("X-OpenWebUI-Chat-Id"), request.header("Accept-Language"), HttpOpenAIResponder(response), detached = true)
+                    response.await(responseTimeout)
                 }
             }
-        }
-    }
-
-    /** Measures [block] as `openai_webhook`: a route of the server measures its request until it is answered or streamed. */
-    private suspend fun <T> timed(block: suspend () -> T): T {
-        val timerData = BotRepository.requestTimer.start("openai_webhook")
-        try {
-            return block()
-        } catch (t: Throwable) {
-            BotRepository.requestTimer.throwable(t, timerData)
-            throw t
-        } finally {
-            BotRepository.requestTimer.end(timerData)
         }
     }
 
@@ -212,8 +198,9 @@ class OpenAIConnector internal constructor(
         responder: OpenAIResponder,
         detached: Boolean = false,
     ) {
-        // detached, the request ends before the processing of the bot: the route measures it instead (timed)
-        val timerData = if (detached) null else BotRepository.requestTimer.start("openai_webhook")
+        // the whole processing of the bot is measured, as on master: detached, the callback ends the measure
+        val timerData = BotRepository.requestTimer.start("openai_webhook")
+        var measuredByCallback = false
         try {
             logger.debug { "Open AI request input : $body" }
             val request: ChatCompletionRequestWithStream = readJson(body)
@@ -229,12 +216,13 @@ class OpenAIConnector internal constructor(
             }
             val locale = acceptLanguage?.let { Locale.forLanguageTag(it) } ?: defaultLocale
             val event = request.toEvent(connectorId, chatId)
-            handleEvent(connectorId, locale, event, controller, responder, emptyMap(), DialogContext.EMPTY, detached)
+            handleEvent(connectorId, locale, event, controller, responder, emptyMap(), DialogContext.EMPTY, detached, if (detached) timerData else null)
+            measuredByCallback = detached
         } catch (t: Throwable) {
-            timerData?.let { BotRepository.requestTimer.throwable(t, it) }
+            BotRepository.requestTimer.throwable(t, timerData)
             responder.fail(t)
         } finally {
-            timerData?.let { BotRepository.requestTimer.end(it) }
+            if (!measuredByCallback) BotRepository.requestTimer.end(timerData)
         }
     }
 
@@ -247,6 +235,7 @@ class OpenAIConnector internal constructor(
         headersMetadata: Map<String, String>,
         transientDialogContext: DialogContext,
         detached: Boolean = false,
+        webhookTimerData: RequestTimerData? = null,
     ) {
         val callback =
             OpenAIConnectorCallback(
@@ -255,6 +244,7 @@ class OpenAIConnector internal constructor(
                 responder = responder,
                 eventId = event.id.toString(),
                 streamedResponse = (event as? Action)?.metadata?.streamedResponse == true,
+                webhookTimerData = webhookTimerData,
             )
         val data =
             ConnectorData(

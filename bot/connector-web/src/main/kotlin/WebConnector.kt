@@ -42,6 +42,7 @@ import ai.tock.bot.engine.action.ActionNotificationType
 import ai.tock.bot.engine.action.SendChoice
 import ai.tock.bot.engine.event.Event
 import ai.tock.bot.engine.event.MetadataEvent
+import ai.tock.bot.engine.monitoring.RequestTimerData
 import ai.tock.bot.engine.user.PlayerId
 import ai.tock.bot.engine.user.PlayerType.bot
 import ai.tock.bot.engine.user.PlayerType.user
@@ -199,10 +200,8 @@ class WebConnector internal constructor(
                             } else {
                                 val response = DeferredHttpResponse()
                                 ServerSentEvents.start(response, keepAlive = true)
-                                timed {
-                                    handleRequest(controller, WebRequestInfos.of(request), body, DialogContext.EMPTY, HttpWebResponder(response), detached = true)
-                                    response.await(responseTimeout)
-                                }
+                                handleRequest(controller, WebRequestInfos.of(request), body, DialogContext.EMPTY, HttpWebResponder(response), detached = true)
+                                response.await(responseTimeout)
                             }
                         }
                     }
@@ -227,27 +226,11 @@ class WebConnector internal constructor(
                             json.put("userId", userId).toString()
                         } ?: request.bodyAsString
                     val response = DeferredHttpResponse()
-                    val answer =
-                        timed {
-                            handleRequest(controller, WebRequestInfos.of(request), body, transientContext, HttpWebResponder(response, request.bufferedResponse), detached = true)
-                            response.await(responseTimeout)
-                        }
+                    handleRequest(controller, WebRequestInfos.of(request), body, transientContext, HttpWebResponder(response, request.bufferedResponse), detached = true)
+                    val answer = response.await(responseTimeout)
                     authentication.setCookies.fold(answer) { answered, cookie -> answered.withHeader("Set-Cookie", cookie) }
                 }
             }
-        }
-    }
-
-    /** Measures [block] as `web_webhook`: a route of the server measures its request until it is answered or streamed. */
-    private suspend fun <T> timed(block: suspend () -> T): T {
-        val timerData = BotRepository.requestTimer.start("web_webhook")
-        try {
-            return block()
-        } catch (t: Throwable) {
-            BotRepository.requestTimer.throwable(t, timerData)
-            throw t
-        } finally {
-            BotRepository.requestTimer.end(timerData)
         }
     }
 
@@ -268,8 +251,9 @@ class WebConnector internal constructor(
         responder: WebResponder,
         detached: Boolean = false,
     ) {
-        // detached, the request ends before the processing of the bot: the route measures it instead (timed)
-        val timerData = if (detached) null else BotRepository.requestTimer.start("web_webhook")
+        // the whole processing of the bot is measured, as on master: detached, the callback ends the measure
+        val timerData = BotRepository.requestTimer.start("web_webhook")
+        var measuredByCallback = false
         try {
             logger.debug { "Web request input : $body" }
             val request: WebConnectorRequest = mapper.readValue(body)
@@ -299,12 +283,14 @@ class WebConnector internal constructor(
                 streamDelta = request.streamMode == STREAM_MODE_DELTA,
                 requestId = request.requestId,
                 detached = detached,
+                webhookTimerData = if (detached) timerData else null,
             )
+            measuredByCallback = detached
         } catch (t: Throwable) {
-            timerData?.let { BotRepository.requestTimer.throwable(t, it) }
+            BotRepository.requestTimer.throwable(t, timerData)
             responder.fail(t)
         } finally {
-            timerData?.let { BotRepository.requestTimer.end(it) }
+            if (!measuredByCallback) BotRepository.requestTimer.end(timerData)
         }
     }
 
@@ -320,6 +306,7 @@ class WebConnector internal constructor(
         streamDelta: Boolean = false,
         requestId: String? = null,
         detached: Boolean = false,
+        webhookTimerData: RequestTimerData? = null,
     ) {
         val directStreamed = (event as? Action)?.metadata?.streamedResponse == true
         // Standard streaming: only if a SSE channel is connected to this instance to receive the partial responses
@@ -348,6 +335,7 @@ class WebConnector internal constructor(
                         { response -> WebVertxServices.sendTransientSse(applicationId, a.playerId.id, response) }
                     },
                 streamScheduler = if (sseStreaming) WebVertxServices.streamScheduler() else null,
+                webhookTimerData = webhookTimerData,
             )
         if (sseEnabled) {
             // Uniquely identify each response, so they can be reconciled between SSE and POST
