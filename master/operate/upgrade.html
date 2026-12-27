@@ -3868,6 +3868,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#2694" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        26.9.4
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#2691" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4376,6 +4387,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#2694" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        26.9.4
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#2691" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4520,6 +4542,24 @@ and lists the changes that require an action.</p>
 <p>The MongoDB indexes, and the data migrations when there are any, are applied by the components at startup:
 no migration script needs to be run, unless stated in the version notes.</p>
 <h2 id="version-notes">Version notes</h2>
+<h3 id="2694">26.9.4</h3>
+<p><strong>Connector callbacks of Alcmeon and iAdvize.</strong> These connectors now answer through routes that do not depend on
+Vert.x, so a story that reads <code>connectorData.callback</code> gets a different object:</p>
+<ul>
+<li>Alcmeon: the callback is an <code>AlcmeonHttpConnectorCallback</code>, no longer an <code>AlcmeonConnectorCallback</code> (still used
+  by the Vert.x routes). Cast it to the <code>AlcmeonCallback</code> interface, which both implement, to read <code>backend</code> or to
+  add actions.</li>
+<li>iAdvize: <code>IadvizeConnectorCallback.context</code> (the Vert.x <code>RoutingContext</code>) is now nullable, and null on the new
+  routes: use <code>request</code> (the <code>IadvizeRequest</code>) instead. A bot compiled against an earlier version still starts, but
+  fails at runtime with a <code>NullPointerException</code> where it reads <code>context</code>: recompile it.</li>
+</ul>
+<p><strong>Response timeouts.</strong> The routes of the Web, OpenAI, Alcmeon, REST and iAdvize connectors no longer wait for the
+bot without limit: past 300 seconds without an answer (or, for a streamed answer, without its first event), they
+answer <code>504 Gateway Timeout</code>. Set the timeout with <code>tock_web_response_timeout_seconds</code>,
+<code>tock_openai_response_timeout_seconds</code>, <code>tock_alcmeon_response_timeout_seconds</code>, <code>tock_rest_response_timeout_seconds</code>
+and <code>tock_iadvize_response_timeout_seconds</code>. The streams that start with the request, as before, have no timeout: the
+direct server-sent events of the Web connector (<code>&lt;path&gt;/sse/direct</code>) and the streamed chat completions of the OpenAI
+connector.</p>
 <h3 id="2691">26.9.1</h3>
 <p><strong>Removed connectors.</strong> The connectors for Alexa (<code>connector-alexa</code>), Google Assistant (<code>connector-ga</code>), Twitter
 (<code>connector-twitter</code>), Apple Business Chat (<code>connector-businesschat</code>) and Rocket.Chat (<code>connector-rocketchat</code>), whose
@@ -4835,7 +4875,7 @@ answer with the RAG. See the <a href="../gen-ai/rag-prompt.html">RAG prompt</a> 
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 9, 2026 16:17:42 UTC">October 9, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 27, 2026 22:46:49 UTC">December 27, 2026</span>
   </span>
 
     
