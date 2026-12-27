@@ -77,11 +77,6 @@ class AlcmeonHttpConnectorCallback(
         sendResponse()
     }
 
-    override fun eventAnswered(event: Event) {
-        super.eventAnswered(event)
-        sendResponse()
-    }
-
     override fun exceptionThrown(
         event: Event,
         throwable: Throwable,

@@ -109,6 +109,24 @@ class AlcmeonConnectorRoutesTest {
     }
 
     @Test
+    fun `GIVEN a message answered by a listener that passes it on WHEN the story answers later THEN the response is the answer of the story`() {
+        every { controller.handle(any(), capture(data)) } answers {
+            val callback = data.captured.callback as AlcmeonCallback
+            // the listener returns true: the controller tells the event is answered before the story runs
+            data.captured.callback.eventAnswered(firstArg())
+            val user = firstArg<SendSentence>().playerId
+            callback.addAction(SendSentence(PlayerId("bot", PlayerType.bot), "alcmeon", user, "Welcome").apply { metadata.lastAnswer = true }, 0)
+            callback.sendResponseWithoutExit()
+        }
+
+        val response =
+            handle(HttpRequest(HttpMethod.POST, "/alcmeon/start", headers = mapOf("X-Alcmeon-Webhook-Signature" to listOf(signature)), body = body.toByteArray()))
+
+        val json = mapper.readTree(response.body).toString()
+        assertTrue(json.contains("\"Welcome\""), json)
+    }
+
+    @Test
     fun `GIVEN an invalid signature WHEN a message is posted THEN the answer is a 403 and it is not handled`() {
         val response = handle(HttpRequest(HttpMethod.POST, "/alcmeon/handle-event", headers = mapOf("X-Alcmeon-Webhook-Signature" to listOf("wrong")), body = body.toByteArray()))
 

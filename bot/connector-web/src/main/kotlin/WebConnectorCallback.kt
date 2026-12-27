@@ -72,9 +72,10 @@ internal interface WebStreamScheduler {
 /**
  * The callback of a web request: the answer of the bot is the response of the request, sent once.
  *
- * The request is answered even when the bot sends no last answer: an event skipped (the user is locked by a
- * previous message) or answered without a last answer gets the actions sent so far, maybe none, and an event whose
- * processing failed gets an error.
+ * The request is answered by the last answer of the bot. Without one, an event skipped (the user is locked by a
+ * previous message) gets the actions sent so far, maybe none, and an event whose processing failed gets an error.
+ * An event answered without last answer gets no response, as on master: an event listener may have passed it on
+ * to a story (with `ConnectorController.handle`) that answers later; the route answers 504 past its timeout.
  */
 internal class WebConnectorCallback(
     applicationId: String,
@@ -303,12 +304,6 @@ internal class WebConnectorCallback(
     override fun eventSkipped(event: Event) {
         super.eventSkipped(event)
         sendResponse()
-    }
-
-    override fun eventAnswered(event: Event) {
-        super.eventAnswered(event)
-        // a streamed response is made of events: there is no JSON response to send
-        if (streamedResponse) responder?.endOfAnswer() else sendResponse()
     }
 
     override fun exceptionThrown(

@@ -67,11 +67,6 @@ class OpenAIConnectorCallback internal constructor(
         answerIfPending()
     }
 
-    override fun eventAnswered(event: Event) {
-        super.eventAnswered(event)
-        answerIfPending()
-    }
-
     override fun exceptionThrown(
         event: Event,
         throwable: Throwable,
@@ -81,8 +76,8 @@ class OpenAIConnectorCallback internal constructor(
     }
 
     /**
-     * Answers a request the bot has not answered with a last answer (an event skipped because the user is locked by
-     * a previous message, for example): the actions sent so far, or the end of the stream.
+     * Answers a skipped event (the user is locked by a previous message, for example), which gets no other answer:
+     * the actions sent so far, or the end of the stream.
      */
     private fun answerIfPending() {
         if (streamedResponse) {

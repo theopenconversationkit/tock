@@ -94,6 +94,19 @@ class OpenAIConnectorRoutesTest {
     }
 
     @Test
+    fun `GIVEN a streamed chat completion answered by a listener that passes it on WHEN the story answers later THEN the stream carries the answer`() {
+        val (_, body) =
+            handle(completion(stream = true)) { callback, event ->
+                // the listener returns true: the controller tells the event is answered before the story runs
+                callback.eventAnswered(event)
+                answer(callback, event)
+            }
+
+        assertTrue(body.contains("Hello") && body.contains(" world"), body)
+        assertTrue(body.endsWith("data: [DONE]\n\n"), body)
+    }
+
+    @Test
     fun `GIVEN an unstreamed chat completion WHEN it is not supported THEN the answer is an empty 200`() {
         val (response, body) = handle(completion(stream = false))
 

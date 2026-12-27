@@ -40,6 +40,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -205,17 +206,6 @@ class WebConnectorRoutesTest {
         }
 
     @Test
-    fun `GIVEN a server that buffers its responses WHEN the bot answers a streamed request without last answer THEN the stream ends`() =
-        runTest {
-            val (response, callback) = postDetached("""{"query":"hi","userId":"u","locale":"fr","streamedResponse":true}""", bufferedResponse = true)
-
-            callback.sendStreamedResponse(SendSentence(PlayerId("bot", PlayerType.bot), "web", PlayerId("u"), "only"))
-            callback.eventAnswered(event.captured)
-
-            assertTrue(String(response.await().bufferedBody()).contains("only"))
-        }
-
-    @Test
     fun `GIVEN a streaming server WHEN the bot streams its last answer THEN the stream stays open, as with Vert_x`() =
         runTest {
             val (response, callback) = postDetached("""{"query":"hi","userId":"u","locale":"fr","streamedResponse":true}""")
@@ -229,14 +219,21 @@ class WebConnectorRoutesTest {
         }
 
     @Test
-    fun `GIVEN a message answered without a last answer WHEN the event is answered THEN the route answers the actions sent so far`() =
+    fun `GIVEN an event answered by a listener that passes it on WHEN the story answers later THEN the route answers the story`() =
         runTest {
             val (response, callback) = postDetached()
 
+            // the listener returns true: the controller tells the event is answered before the story runs
             callback.eventAnswered(event.captured)
+            runCurrent()
+            assertFalse(response.isCompleted, "the route answered before the story")
 
-            assertEquals(200, response.await().status)
-            assertEquals(0, mapper.readTree(response.await().body)["responses"].size())
+            callback.addAction(
+                SendSentence(PlayerId("bot", PlayerType.bot), "web", PlayerId("u"), "welcome", metadata = ActionMetadata(lastAnswer = true)),
+            )
+            callback.sendResponse()
+
+            assertEquals("welcome", mapper.readTree(response.await().body)["responses"][0]["text"].asText())
         }
 
     @Test
