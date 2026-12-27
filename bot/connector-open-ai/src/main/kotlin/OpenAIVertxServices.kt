@@ -20,12 +20,15 @@ import ai.tock.bot.engine.ConnectorController
 import ai.tock.shared.http.HttpRoutes
 import ai.tock.shared.injector
 import ai.tock.shared.provide
+import ai.tock.shared.security.auth.spi.HttpWebSecurity
+import ai.tock.shared.security.auth.spi.HttpWebSecurityContext
 import ai.tock.shared.security.auth.spi.WebSecurityHandler
 import ai.tock.shared.security.auth.spi.WebSecurityMode
 import ai.tock.shared.serialization.writeJson
 import ai.tock.shared.vertx.WebSecurityCookiesHandler
 import ai.tock.shared.vertx.WebSecurityEncryptedCookiesHandler
 import ai.tock.shared.vertx.WebSecurityPassthroughHandler
+import ai.tock.shared.vertx.http.HttpWebSecurityVertxHandler
 import io.vertx.core.http.HttpHeaders
 import io.vertx.core.http.HttpMethod.GET
 import io.vertx.core.http.HttpMethod.OPTIONS
@@ -121,23 +124,26 @@ internal object OpenAIVertxServices {
     /**
      * The former `<path>*` route, installed by a Vert.x server before the server independent [routes]: the routes a
      * project adds under [path] (with [ConnectorController.registerServices]) keep the CORS rules and the Vert.x
-     * security handler bound for [mode]. It answers the preflight requests, as before; the other requests of
-     * [routes] get their own CORS rules and security.
+     * security handler bound for [mode]; without one (a mode secured by an [HttpWebSecurity] only), they get
+     * [security], as the routes of the connector. It answers the preflight requests, as before; the other requests
+     * of [routes] get their own CORS rules and security.
      */
     fun catchAllRoute(
         path: String,
         routes: HttpRoutes,
         credentials: Boolean,
         mode: WebSecurityMode?,
+        security: HttpWebSecurity,
+        securityContext: HttpWebSecurityContext,
     ): CoroutineRouterSupport.(Router) -> Unit =
         { router ->
             val corsHandler = corsHandler(credentials)
-            val securityHandler = mode?.let { boundHandler(it) }
+            val securityHandler = mode?.let { boundHandler(it) } ?: HttpWebSecurityVertxHandler(security, securityContext)
             router
                 .route("$path*")
                 .order(-10)
                 .handler { context -> if (context.isOwnRoute(routes)) context.next() else corsHandler.handle(context) }
-                .handler { context -> if (securityHandler == null || context.isOwnRoute(routes)) context.next() else securityHandler.handle(context) }
+                .handler { context -> if (context.isOwnRoute(routes)) context.next() else securityHandler.handle(context) }
         }
 
     private fun boundHandler(mode: WebSecurityMode): WebSecurityHandler? =

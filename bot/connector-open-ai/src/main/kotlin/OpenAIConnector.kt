@@ -107,7 +107,14 @@ class OpenAIConnector internal constructor(
                 // on Vert.x, the CORS rules and the security of the routes a project adds under the path, as before
                 val catchAllRoute =
                     if (vertxAvailable) {
-                        OpenAIVertxServices.catchAllRoute(path, routes, credentials = security.security is HttpWebSecurityCookies, mode = security.mode)
+                        OpenAIVertxServices.catchAllRoute(
+                            path,
+                            routes,
+                            credentials = security.security is HttpWebSecurityCookies,
+                            mode = security.mode,
+                            security = security.security,
+                            securityContext = HttpWebSecurityContext(connectorId, null),
+                        )
                     } else {
                         null
                     }
