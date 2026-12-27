@@ -57,8 +57,10 @@ internal fun alcmeonResponse(
 /**
  * The callback of a connector with server independent routes: [respond] sends the JSON response, once.
  *
- * The webhook is answered even when the bot sends no last answer: an event skipped (the user is locked by a
- * previous message), answered without a last answer, or that failed gets the actions sent so far, maybe none.
+ * The webhook is answered by the last answer of the bot. Without one, an event skipped (the user is locked by a
+ * previous message) or that failed gets the actions sent so far, maybe none. An event answered without last answer
+ * gets no response, as on master: an event listener may have passed it on to a story that answers later; the route
+ * answers 504 past its timeout.
  */
 class AlcmeonHttpConnectorCallback(
     override val applicationId: String,
