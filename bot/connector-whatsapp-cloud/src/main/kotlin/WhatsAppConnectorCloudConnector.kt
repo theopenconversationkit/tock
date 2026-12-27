@@ -58,6 +58,8 @@ import ai.tock.shared.security.HttpRequestFilter
 import ai.tock.shared.security.sha256Uuid
 import com.fasterxml.jackson.module.kotlin.readValue
 import com.github.salomonbrys.kodein.instance
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import mu.KotlinLogging
 import java.util.ServiceLoader
 
@@ -168,7 +170,7 @@ class WhatsAppConnectorCloudConnector internal constructor(
             }
         }
 
-    private fun createTemplate(request: HttpRequest): HttpResponse {
+    private suspend fun createTemplate(request: HttpRequest): HttpResponse {
         if (!requestFilter.accept(request)) {
             return HttpResponse.status(403)
         }
@@ -178,7 +180,8 @@ class WhatsAppConnectorCloudConnector internal constructor(
             logger.debug { "creating template: $body" }
             val requestBody = mapper.readValue<WhatsappTemplate>(body)
 
-            whatsAppCloudApiService.createOrUpdateTemplate(requestBody)
+            // a blocking call to the WhatsApp API: not on the event loop of the server
+            withContext(Dispatchers.IO) { whatsAppCloudApiService.createOrUpdateTemplate(requestBody) }
         } catch (e: Throwable) {
             logger.logError(e, requestTimerData)
         } finally {
