@@ -161,11 +161,18 @@ export class ApplicationComponent implements OnInit {
 
   /** The engines that can be used for the entities, in place of the engine selected for the intents. */
   get dedicatedEntityNlpEngines(): NlpEngineType[] {
-    return (this.state.supportedEntityNlpEngines ?? []).filter((e) => e.name !== this.nlpEngineType);
+    const engines = this.state.supportedEntityNlpEngines ?? [];
+    const current = this.application.entityNlpEngineType;
+    // always display the current engine, even if the supported engines are not (yet) loaded
+    const all = current && !engines.some((e) => e.name === current.name) ? [...engines, current] : engines;
+    return all.filter((e) => e.name !== this.nlpEngineType);
   }
 
   private findEntityNlpEngine(type: string | null): NlpEngineType | null {
-    return this.state.supportedEntityNlpEngines?.find((e) => e.name === type) ?? null;
+    if (!type) return null;
+    const current = this.application.entityNlpEngineType;
+    // keep the current engine if it is not in the supported engines (not loaded for example): the server checks it
+    return this.state.supportedEntityNlpEngines?.find((e) => e.name === type) ?? (current?.name === type ? current : null);
   }
 
   changeEntityNlpEngine(type: string | null): void {
