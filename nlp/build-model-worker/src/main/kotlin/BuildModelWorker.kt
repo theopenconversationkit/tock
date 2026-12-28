@@ -23,6 +23,7 @@ import ai.tock.nlp.front.shared.config.ClassifiedSentence
 import ai.tock.nlp.front.shared.config.ClassifiedSentenceStatus.deleted
 import ai.tock.nlp.front.shared.config.ClassifiedSentenceStatus.model
 import ai.tock.nlp.front.shared.config.ClassifiedSentenceStatus.validated
+import ai.tock.nlp.front.shared.config.EntityTypeDefinition
 import ai.tock.shared.booleanProperty
 import ai.tock.shared.error
 import ai.tock.shared.namespace
@@ -68,8 +69,40 @@ class BuildModelWorker {
                         onlyIfNotExists,
                     )
                 }
-                updateEntityModels(app, locale, emptyList(), onlyIfNotExists)
+                getEntityTypesWithSubEntities(app).forEach { entityType ->
+                    logger.info { "start model update for ${app.name}, entity type ${entityType.name} and $locale" }
+                    // the sentences already in the model are loaded by the updater
+                    front.updateEntityModelForEntityType(
+                        emptyList(),
+                        app,
+                        entityType,
+                        locale,
+                        app.nlpEngineType,
+                        onlyIfNotExists,
+                    )
+                }
             }
+        }
+
+        /**
+         * The entity types with sub entities used by the intents of the application, at any level.
+         */
+        private fun getEntityTypesWithSubEntities(app: ApplicationDefinition): List<EntityTypeDefinition> {
+            val entityTypes = front.getEntityTypes().associateBy { it.name }
+            val used = linkedSetOf<String>()
+
+            fun addWithSubEntities(name: String) {
+                if (used.add(name)) {
+                    entityTypes[name]?.subEntities?.forEach { addWithSubEntities(it.entityTypeName) }
+                }
+            }
+            front.getIntentsByApplicationId(app._id).forEach { intent ->
+                intent.entities.forEach { addWithSubEntities(it.entityTypeName) }
+            }
+
+            return used
+                .mapNotNull { entityTypes[it] }
+                .filter { it.subEntities.isNotEmpty() && it.name.namespace() == app.namespace }
         }
 
         private fun updateModel(
