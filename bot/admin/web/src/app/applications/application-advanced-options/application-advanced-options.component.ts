@@ -66,7 +66,9 @@ export class ApplicationAdvancedOptionsComponent implements OnInit {
   }
 
   displayConfiguration(): void {
-    const entityEngine = this.application.entityNlpEngineType ?? null;
+    const dedicatedEngine = this.application.entityNlpEngineType ?? null;
+    // the same engine for the intents and the entities: there is only one configuration to display and to save
+    const entityEngine = dedicatedEngine?.name === this.application.nlpEngineType.name ? null : dedicatedEngine;
     forkJoin([
       this.applicationService.getNlpConfiguration(this.application._id, this.application.nlpEngineType),
       entityEngine ? this.applicationService.getNlpConfiguration(this.application._id, entityEngine) : of(null)
