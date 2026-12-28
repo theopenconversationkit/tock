@@ -54,7 +54,7 @@ This tab shows the evolution of the relevance of the partial model tests.
 
 > By default, the tests are scheduled to be launched from midnight to 5am, every 10 minutes.
 > It is possible to configure this behavior with the `tock_test_model_timeframe` property: the start and end hours, separated by a comma (default: `0,5`).
-> The applications whose NLU engine has no training (_systemone_) are not tested: each tested sentence would be a call to the remote service.
+> The applications whose NLU engine has no training (_systemone_, _bgem3_) are not tested: each tested sentence would be a call to the remote service.
 
 ## The _Test Intent Errors_ tab
 

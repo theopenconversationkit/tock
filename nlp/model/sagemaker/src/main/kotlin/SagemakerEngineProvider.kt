@@ -50,6 +50,9 @@ class SagemakerEngineProvider : NlpEngineProvider {
 
     override val modelIo: NlpEngineModelIo = SagemakerNlpModelIo
 
+    // no training, and each classification is a call to a SageMaker endpoint
+    override val supportModelTest: Boolean = false
+
     override fun getIntentClassifier(model: IntentModelHolder): IntentClassifier = getSagemakerClassifier(model.nativeModel as SagemakerModelConfiguration, true)
 
     override fun getEntityClassifier(model: EntityModelHolder): EntityClassifier = SagemakerEntityClassifier(model)
