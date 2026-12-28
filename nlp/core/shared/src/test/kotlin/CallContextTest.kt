@@ -32,7 +32,7 @@ class CallContextTest {
 
     @Test
     fun `entityEngineType can be overridden independently from engineType`() {
-        val context = CallContext(application, Locale.US, NlpEngineType.rasa, NlpEngineType.opennlp)
+        val context = CallContext(application, Locale.US, NlpEngineType.rasa, entityEngineType = NlpEngineType.opennlp)
         assertEquals(NlpEngineType.rasa, context.engineType)
         assertEquals(NlpEngineType.opennlp, context.entityEngineType)
     }

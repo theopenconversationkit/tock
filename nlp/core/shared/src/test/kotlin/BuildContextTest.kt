@@ -33,7 +33,7 @@ class BuildContextTest {
 
     @Test
     fun `entityEngineType can be overridden independently from engineType`() {
-        val context = BuildContext(application, Locale.US, NlpEngineType.rasa, NlpEngineType.opennlp, true)
+        val context = BuildContext(application, Locale.US, NlpEngineType.rasa, onlyIfNotExists = true, entityEngineType = NlpEngineType.opennlp)
         assertEquals(NlpEngineType.rasa, context.engineType)
         assertEquals(NlpEngineType.opennlp, context.entityEngineType)
         assertEquals(true, context.onlyIfNotExists)

@@ -33,6 +33,8 @@ data class Intent(
      * Leveraged by engines that benefit
      * from a human-readable description of each intent (e.g. systemone).
      */
+    @OptIn(ExperimentalVersionOverloading::class)
+    @IntroducedAt("26.9.4")
     val description: String? = null,
 ) {
     companion object {

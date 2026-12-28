@@ -92,7 +92,7 @@ object ParserService : Parser {
                     .forEach { app ->
                         app.supportedLocales.forEach { locale ->
                             modelCore.warmupModels(
-                                BuildContext(toApplication(app), locale, app.nlpEngineType, app.effectiveEntityNlpEngineType),
+                                BuildContext(toApplication(app), locale, app.nlpEngineType, entityEngineType = app.effectiveEntityNlpEngineType),
                             )
                         }
                     }
@@ -222,13 +222,13 @@ object ParserService : Parser {
                     toApplication(application),
                     language,
                     application.nlpEngineType,
-                    application.effectiveEntityNlpEngineType,
                     EntityEvaluationContext(
                         referenceDate,
                         application.mergeEngineTypes,
                         application.useEntityModels,
                         getReferenceDateByEntityMap(intents, referenceDate),
                     ),
+                    application.effectiveEntityNlpEngineType,
                 )
 
             val data =
@@ -404,7 +404,6 @@ object ParserService : Parser {
                     toApplication(application),
                     language,
                     application.nlpEngineType,
-                    application.effectiveEntityNlpEngineType,
                     EntityEvaluationContext(
                         referenceDate,
                         referenceDateByEntityMap =
@@ -413,6 +412,7 @@ object ParserService : Parser {
                                 referenceDate,
                             ),
                     ),
+                    application.effectiveEntityNlpEngineType,
                 )
 
             val result =
@@ -441,7 +441,6 @@ object ParserService : Parser {
                     toApplication(application),
                     language,
                     application.nlpEngineType,
-                    application.effectiveEntityNlpEngineType,
                     EntityEvaluationContext(
                         referenceDate,
                         referenceDateByEntityMap =
@@ -450,6 +449,7 @@ object ParserService : Parser {
                                 referenceDate,
                             ),
                     ),
+                    application.effectiveEntityNlpEngineType,
                 )
 
             val result = core.mergeValues(callContext, entity, values.map { it.toValueDescriptor() })

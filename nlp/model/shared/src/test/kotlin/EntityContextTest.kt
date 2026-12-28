@@ -34,7 +34,7 @@ class EntityContextTest {
 
     @Test
     fun `EntityCallContextForIntent uses entityEngineType, not engineType, from a CallContext`() {
-        val callContext = CallContext(application, Locale.US, NlpEngineType.rasa, NlpEngineType.opennlp)
+        val callContext = CallContext(application, Locale.US, NlpEngineType.rasa, entityEngineType = NlpEngineType.opennlp)
         val entityContext = EntityCallContextForIntent(callContext, intent)
         assertEquals(NlpEngineType.opennlp, entityContext.engineType)
     }
@@ -48,14 +48,14 @@ class EntityContextTest {
 
     @Test
     fun `EntityCallContextForEntity uses entityEngineType, not engineType, from a CallContext`() {
-        val callContext = CallContext(application, Locale.US, NlpEngineType.rasa, NlpEngineType.opennlp)
+        val callContext = CallContext(application, Locale.US, NlpEngineType.rasa, entityEngineType = NlpEngineType.opennlp)
         val entityContext = EntityCallContextForEntity(callContext, entity)
         assertEquals(NlpEngineType.opennlp, entityContext.engineType)
     }
 
     @Test
     fun `EntityBuildContextForIntent uses entityEngineType, not engineType, from a BuildContext`() {
-        val buildContext = BuildContext(application, Locale.US, NlpEngineType.rasa, NlpEngineType.opennlp)
+        val buildContext = BuildContext(application, Locale.US, NlpEngineType.rasa, entityEngineType = NlpEngineType.opennlp)
         val entityContext = EntityBuildContextForIntent(buildContext, intent)
         assertEquals(NlpEngineType.opennlp, entityContext.engineType)
     }
@@ -69,7 +69,7 @@ class EntityContextTest {
 
     @Test
     fun `EntityBuildContextForSubEntities uses entityEngineType, not engineType, from a BuildContext`() {
-        val buildContext = BuildContext(application, Locale.US, NlpEngineType.rasa, NlpEngineType.opennlp)
+        val buildContext = BuildContext(application, Locale.US, NlpEngineType.rasa, entityEngineType = NlpEngineType.opennlp)
         val entityContext = EntityBuildContextForSubEntities(buildContext, entity.entityType)
         assertEquals(NlpEngineType.opennlp, entityContext.engineType)
     }
