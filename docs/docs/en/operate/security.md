@@ -57,7 +57,7 @@ This is the role of the environment variable `tock_encrypt_pass`, which allows t
 to encrypt and decrypt these fields. By default in the `prod` environment, Tock encrypts all user data
 deemed sensitive provided that `tock_encrypt_pass` is defined.
 
-> For more details, you can refer to the [source code](https://github.com/theopenconversationkit/tock/blob/master/shared/src/main/kotlin/security/Encryptors.kt).
+> For more details, you can refer to the [source code](https://github.com/theopenconversationkit/tock/blob/master/shared-core/src/main/kotlin/security/Encryptors.kt).
 
 
 ### Anonymization
@@ -69,7 +69,7 @@ should not be read by _Tock Studio_ users or by platform administrators.
 #### By the framework
 
 To anonymize this data, Tock provides in its framework a solution based on
-_regular expressions (RegExp)_ whose basic interface is [`StringObfuscator`](https://github.com/theopenconversationkit/tock/blob/master/shared/src/main/kotlin/security/StringObfuscator.kt).
+_regular expressions (RegExp)_ whose basic interface is [`StringObfuscator`](https://github.com/theopenconversationkit/tock/blob/master/shared-core/src/main/kotlin/security/StringObfuscator.kt).
 
 #### By the NLP model
 

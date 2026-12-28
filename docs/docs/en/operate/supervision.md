@@ -252,7 +252,7 @@ It is possible to finely configure the logs according to your needs, in particul
 #### Auto-configuration
 
 By default, in the absence of specific configuration, Tock configures its logs automatically using the class
-[`LogbackConfigurator`](https://github.com/theopenconversationkit/tock/blob/master/shared/src/main/kotlin/LogbackConfigurator.kt).
+[`LogbackConfigurator`](https://github.com/theopenconversationkit/tock/blob/master/shared-core/src/main/kotlin/LogbackConfigurator.kt).
 This configures [Logback](https://logback.qos.ch/) programmatically, with the following behavior:
 
 - General log level `DEBUG` if `tock_env=dev` (default), or `INFO` for other environments and production
@@ -265,7 +265,7 @@ This configures [Logback](https://logback.qos.ch/) programmatically, with the fo
 (`log/logFile.%d{yyyy-MM-dd}.log`), maximum `30` days or `3GB` of logs kept
 
 > To learn more about automatic configuration of Tock logs, refer to the implementation
-[`LogbackConfigurator`](https://github.com/theopenconversationkit/tock/blob/master/shared/src/main/kotlin/LogbackConfigurator.kt).
+[`LogbackConfigurator`](https://github.com/theopenconversationkit/tock/blob/master/shared-core/src/main/kotlin/LogbackConfigurator.kt).
 
 Environment variables allow to configure these different logging modes.
 They can be defined independently on each component producing logs.

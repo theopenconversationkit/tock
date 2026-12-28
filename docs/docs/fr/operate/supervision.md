@@ -256,7 +256,7 @@ configuration Logback ou avec Docker Compose.
 #### Auto-configuration
 
 Par défaut, en l'absence de configuration spécifique, Tock configure ses logs automatiquement grâce à la classe 
-[`LogbackConfigurator`](https://github.com/theopenconversationkit/tock/blob/master/shared/src/main/kotlin/LogbackConfigurator.kt).
+[`LogbackConfigurator`](https://github.com/theopenconversationkit/tock/blob/master/shared-core/src/main/kotlin/LogbackConfigurator.kt).
 Celle-ci configure [Logback](https://logback.qos.ch/) programmatiquement, avec le comportement suivant :
 
 - Niveau de log général `DEBUG` si `tock_env=dev` (par défaut), ou `INFO` pour les autres environnements et la production
@@ -269,7 +269,7 @@ Celle-ci configure [Logback](https://logback.qos.ch/) programmatiquement, avec l
     (`log/logFile.%d{yyyy-MM-dd}.log`), maximum `30` jours ou `3GB` de logs conservés
 
 > Pour en savoir plus sur la configuration automatiques des logs Tock, se référer à l'implémentation 
-[`LogbackConfigurator`](https://github.com/theopenconversationkit/tock/blob/master/shared/src/main/kotlin/LogbackConfigurator.kt).
+[`LogbackConfigurator`](https://github.com/theopenconversationkit/tock/blob/master/shared-core/src/main/kotlin/LogbackConfigurator.kt).
 
 Des variables d'environnement permettent de configurer ces différents modes de journalisation. 
 Elles peuvent être définies indépendamment sur chaque composant produisant des logs.
