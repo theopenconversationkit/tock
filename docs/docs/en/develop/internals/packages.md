@@ -125,6 +125,7 @@ description: "Overview of the Tock source repository: modules of the bot platfor
 │       ├── sagemaker: AWS SageMaker hosted model
 │       ├── service: classes to implement a new NLP engine
 │       ├── shared: shared DTO classes
+│       ├── systemone: client of System One compatible decision models
 │       └── storage-mongo: MongoDB storage of the NLP libraries
 ```
 ## Scripts

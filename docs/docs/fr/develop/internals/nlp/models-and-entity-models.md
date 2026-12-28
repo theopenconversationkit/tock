@@ -30,26 +30,20 @@ Les injections de dépendences pour les modèles de NLP participent à leur char
 Il semble nécessaire de créer un nouveau provider de NLP et d'implémenter l'interface `NlpEngineProvider` et d'ajouter la définition dans `META-INF/services/ai.tock.nlp.model.service.engine.NlpEngineProvider`
 
 ### Le modèle de classification System One
-System One est le contrat générique d'API pour les modèles de décision. Ce module l'intègre
-dans Tock en s'appuyant actuellement sur les modèles `Clef` / `Clef-flash`
-(https://blog.cloudflare.com/clef-decision-models/), hébergés par Cloudflare (Workers AI) et
-accessibles via son API REST - il n'y a pas de mode auto-hébergé.
+System One est un contrat d'API REST pour les modèles de décision. Le module `tock-nlp-model-systemone` l'intègre
+dans Tock (moteur `systemone`). Il est compatible avec les fournisseurs qui exposent directement cette API (Jev, Strands Decider),
+et avec [Clef](https://blog.cloudflare.com/clef-decision-models/), hébergé par Cloudflare.
 
-Le moteur Tock est `systemone` (`NlpEngineType.systemone`). Les modèles Clef ne font
-**que de la classification d'intention** : ils n'ont aucune capacité d'extraction
-d'entités (`SystemOneEntityClassifier` renvoie toujours une liste vide). Pour obtenir des entités
-sur une application qui utilise System One pour les intentions, chaque `ApplicationDefinition` peut
-désormais définir un **moteur d'entités dédié**, indépendant du moteur d'intention
-(`entityNlpEngineType`, avec repli implicite sur `nlpEngineType` si non défini) - cette
-capacité est générique et n'est pas réservée à Clef.
+Ces modèles ne font **que de la classification d'intentions**. Pour extraire des entités, il faut choisir dans Studio
+un **moteur NLU des entités** différent du moteur NLU (`ApplicationDefinition.entityNlpEngineType`,
+égal à `nlpEngineType` par défaut). Ce choix n'est pas réservé à System One, mais le moteur d'entités doit pouvoir
+fonctionner sans classifier les intentions (`NlpEngineProvider.supportStandaloneEntityExtraction`) : ce n'est pas le cas de Rasa.
 
-Pour construire ses critères de classification, le modèle Clef s'appuie sur la **description de
-l'intention définie dans TOCK Studio** (`IntentDefinition.description`), propagée jusqu'au
-`Intent.description` du coeur NLP : plus les descriptions d'intentions sont précises, plus la
-classification est fiable. Voir `nlp/model/systemone/README.md` pour la configuration complète
-(compte Cloudflare, jeton d'API, choix entre `clef` et `clef-flash`, tarification).
+La classification s'appuie sur la **description des intentions** saisie dans Studio : plus elle est précise,
+plus la classification est fiable. Voir `nlp/model/systemone/README.md` pour le fonctionnement détaillé, et
+[Configuration](../../../operate/configuration.md#modeles-system-one) pour les propriétés.
 
-## Les modèles d'entités :
+## Les modèles d'entités
 Ls modèles d'entités par défaut dans Tock sont ceux provenant de dictionnaires ou de duckling.
 
 ### Les providers d'entités

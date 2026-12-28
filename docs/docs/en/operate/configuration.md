@@ -447,6 +447,15 @@ See [Installation](installation.md#data-retention).
 | `tock_sagemaker_aws_content_type` | `application/json` | Content type of the requests |
 | `tock_sagemaker_aws_model_file_name` | `default` | Name of the model file |
 
+### System One models
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| `tock_systemone_endpoint_url` | | Full URL of the decision model endpoint |
+| `tock_systemone_api_token` | | API token (Bearer) |
+| `tock_systemone_model` | `clef-flash` | Model identifier sent in the requests |
+| `tock_systemone_timeout_ms` | `10000` | Request timeout, in ms |
+
 ## Gen AI orchestrator
 
 The Python Gen AI orchestrator reads environment variables prefixed by `tock_gen_ai_orchestrator_`.
