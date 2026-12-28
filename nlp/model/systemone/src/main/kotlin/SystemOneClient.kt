@@ -15,7 +15,10 @@
  */
 package ai.tock.nlp.systemone
 
+import ai.tock.shared.Level
 import ai.tock.shared.retrofitBuilderWithTimeoutAndLogger
+import ai.tock.shared.retrofitDefaultLogLevel
+import ai.tock.shared.retrofitLogLevel
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.SerialName
@@ -141,7 +144,9 @@ internal class SystemOneClient(
                 .query(null)
                 .fragment(null)
                 .build()
-        retrofitBuilderWithTimeoutAndLogger(conf.timeoutInMs, logger)
+        // never log the headers (API token) nor the bodies (user messages) of this client
+        val logLevel = minOf(retrofitLogLevel(retrofitDefaultLogLevel), Level.BASIC)
+        retrofitBuilderWithTimeoutAndLogger(conf.timeoutInMs, logger, logLevel)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .baseUrl(baseUrl)
             .build()
@@ -184,8 +189,12 @@ internal class SystemOneClient(
      * A Clef "choice" question requires between 2 and 255 criteria, so at least two dummy
      * options are sent here even though only the call's success/failure is relevant.
      */
-    fun healthcheck(): Boolean =
-        try {
+    fun healthcheck(): Boolean {
+        if (conf.endpointUrl.isBlank()) {
+            logger.debug { "System One endpoint is not configured" }
+            return false
+        }
+        return try {
             run(
                 RunRequest(
                     model = conf.model,
@@ -205,6 +214,7 @@ internal class SystemOneClient(
             logger.warn(e) { "System One healthcheck failed" }
             false
         }
+    }
 
     companion object {
         private val logger = KotlinLogging.logger {}

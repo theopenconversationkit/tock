@@ -215,4 +215,9 @@ class SystemOneClientTest {
         )
         assertEquals(true, c.healthcheck())
     }
+
+    @Test
+    fun `healthcheck returns false without any call WHEN endpoint is not configured`() {
+        assertEquals(false, SystemOneClient(SystemOneConfiguration(apiToken = "", endpointUrl = "")).healthcheck())
+    }
 }

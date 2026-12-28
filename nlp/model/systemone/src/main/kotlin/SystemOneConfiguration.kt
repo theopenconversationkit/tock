@@ -21,8 +21,7 @@ import ai.tock.shared.property
 /**
  * Configuration for a System One API-compatible decision-model endpoint.
  *
- * No local/self-hosted inference is supported - this client always targets a REST endpoint
- * (Cloudflare's hosted API is supported via a configured [endpointUrl]).
+ * The client always targets a REST endpoint, hosted (e.g. Cloudflare) or not, set with [endpointUrl].
  */
 data class SystemOneConfiguration(
     /**
