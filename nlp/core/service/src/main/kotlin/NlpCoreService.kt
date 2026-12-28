@@ -197,6 +197,8 @@ internal object NlpCoreService : NlpCore {
 
     override fun supportedNlpEngineTypes(): Set<NlpEngineType> = nlpClassifier.supportedNlpEngineTypes()
 
+    override fun supportedEntityNlpEngineTypes(): Set<NlpEngineType> = nlpClassifier.supportedEntityNlpEngineTypes()
+
     override fun supportValuesMerge(entityType: EntityType): Boolean = entityCore.supportValuesMerge(entityType)
 
     override fun mergeValues(

@@ -31,7 +31,7 @@ data class Intent(
      * ([ai.tock.nlp.front.shared.config.IntentDefinition.description]).
      *
      * Leveraged by engines that benefit
-     * from a human-readable description of each intent (e.g. clef).
+     * from a human-readable description of each intent (e.g. systemone).
      */
     val description: String? = null,
 ) {

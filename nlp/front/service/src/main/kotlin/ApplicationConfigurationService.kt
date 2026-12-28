@@ -223,6 +223,11 @@ object ApplicationConfigurationService :
 
     override fun getSupportedNlpEngineTypes(): Set<NlpEngineType> = core.supportedNlpEngineTypes()
 
+    override fun getSupportedEntityNlpEngineTypes(): Set<NlpEngineType> = core.supportedEntityNlpEngineTypes()
+
+    override fun isEntityNlpEngineTypeSupported(application: ApplicationDefinition): Boolean =
+        application.effectiveEntityNlpEngineType.let { it == application.nlpEngineType || it in getSupportedEntityNlpEngineTypes() }
+
     override fun deleteEntityTypeByName(name: String): Boolean {
         getIntentsUsingEntity(name).forEach { intent ->
             intent.applications.forEach { id ->

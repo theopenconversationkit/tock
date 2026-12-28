@@ -214,6 +214,14 @@ internal object ApplicationCodecService : ApplicationCodec {
                                     intents = emptySet(),
                                     intentStatesMap = emptyMap(),
                                     _id = newId(),
+                                    entityNlpEngineType =
+                                        dump.application.entityNlpEngineType?.takeIf {
+                                            config.isEntityNlpEngineTypeSupported(dump.application).also { supported ->
+                                                if (!supported) {
+                                                    logger.warn { "Unsupported entity nlp engine ${it.name} ignored for application $appName" }
+                                                }
+                                            }
+                                        },
                                 )
                             report.add(appToSave)
                             logger.debug { "Import application $appToSave" }

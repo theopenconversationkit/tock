@@ -16,7 +16,8 @@ intents), but existing decision models have **no entity extraction capability**.
 `SystemOneEntityClassifier` always returns an empty list.
 
 To still get entities for an application that uses System One for intents, set
-a **dedicated entity engine** (e.g. `opennlp`) on the application.
+a **dedicated entity engine** (e.g. `opennlp`) on the application, with the
+**Entity NLU engine** selector of the application screen in TOCK Studio.
 Entity build/parse calls are routed to that engine while intent calls keep using System One.
 
 ## API response formats
@@ -50,6 +51,9 @@ serialized into Tock's model storage: `SystemOneEngineProvider` always builds a
 fresh `SystemOneConfiguration` from live properties at classification time, the
 same way `healthcheck()` does. This avoids leaking the API token into the
 model database/backups and keeps credential rotation consistent across all call sites.
+
+Whatever the configured `tock_retrofit_log_level`, this client never logs more than the
+request and response lines: neither the headers (API token) nor the bodies (user messages).
 
 ## How intent descriptions are used
 

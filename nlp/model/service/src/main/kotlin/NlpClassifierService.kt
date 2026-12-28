@@ -58,6 +58,8 @@ object NlpClassifierService : NlpClassifier {
 
     override fun supportedNlpEngineTypes(): Set<NlpEngineType> = NlpEngineRepository.registeredNlpEngineTypes()
 
+    override fun supportedEntityNlpEngineTypes(): Set<NlpEngineType> = NlpEngineRepository.standaloneEntityNlpEngineTypes()
+
     private fun tokenizeForIntentClassifier(
         context: IntentContext,
         text: String,

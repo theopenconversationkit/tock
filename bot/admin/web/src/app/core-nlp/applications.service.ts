@@ -64,6 +64,7 @@ export class ApplicationService implements OnDestroy {
   resetConfiguration() {
     this.getLocales().subscribe((locales) => (this.state.locales = locales));
     this.getNlpEngineTypes().subscribe((engines) => (this.state.supportedNlpEngines = engines));
+    this.getEntityNlpEngineTypes().subscribe((engines) => (this.state.supportedEntityNlpEngines = engines));
     this.getNamespaces().subscribe((namespaces) => {
       this.state.namespaces = namespaces.sort((a, b) => a.namespace.localeCompare(b.namespace));
       this.getNamespacesPending = null;
@@ -105,6 +106,14 @@ export class ApplicationService implements OnDestroy {
       this.getNlpEngineTypesPending = this.rest.getArray('/nlp-engines', NlpEngineType.fromJSONArray).pipe(share());
     }
     return this.getNlpEngineTypesPending;
+  }
+
+  getEntityNlpEngineTypesPending: Observable<NlpEngineType[]>;
+  getEntityNlpEngineTypes(): Observable<NlpEngineType[]> {
+    if (!this.getEntityNlpEngineTypesPending) {
+      this.getEntityNlpEngineTypesPending = this.rest.getArray('/nlp-engines/entity', NlpEngineType.fromJSONArray).pipe(share());
+    }
+    return this.getEntityNlpEngineTypesPending;
   }
 
   triggerBuild(application: Application) {

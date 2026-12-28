@@ -50,6 +50,9 @@ internal class RasaNlpEngineProvider : NlpEngineProvider {
 
     override val modelIo: NlpEngineModelIo = RasaNlpModelIo
 
+    // entities are trained and extracted with the intents - see getEntityClassifier & RasaNlpModelBuilder
+    override val supportStandaloneEntityExtraction: Boolean = false
+
     override fun getIntentClassifier(model: IntentModelHolder): IntentClassifier = getRasaClassifier(model.nativeModel as RasaModelConfiguration, true)
 
     override fun getEntityClassifier(model: EntityModelHolder): EntityClassifier = getRasaClassifier()

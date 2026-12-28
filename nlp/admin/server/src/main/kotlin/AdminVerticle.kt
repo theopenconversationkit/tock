@@ -331,15 +331,22 @@ open class AdminVerticle : WebVerticle() {
                 if (existingApp != null && existingApp.name != application.name) {
                     badRequest("Application name cannot be changed")
                 }
+                val updatedApp = application.toApplication().copy(name = application.name.lowercase())
+                if (!front.isEntityNlpEngineTypeSupported(updatedApp)) {
+                    badRequest(
+                        "Entity NLU engine ${updatedApp.effectiveEntityNlpEngineType.name} cannot be used " +
+                            "with intent NLU engine ${updatedApp.nlpEngineType.name}",
+                    )
+                }
                 val newApp =
                     saveApplication(
                         existingApp,
-                        application.toApplication().copy(name = application.name.lowercase()),
+                        updatedApp,
                     )
                 if (existingApp == null) onApplicationCreated(newApp, context.userLogin)
                 // trigger a full rebuild if nlp engine change
                 if (appWithSameName?.nlpEngineType != newApp.nlpEngineType ||
-                    appWithSameName.entityNlpEngineType != newApp.entityNlpEngineType ||
+                    appWithSameName.effectiveEntityNlpEngineType != newApp.effectiveEntityNlpEngineType ||
                     appWithSameName.normalizeText != newApp.normalizeText
                 ) {
                     front.triggerBuild(ModelBuildTrigger(newApp._id, true))
@@ -827,6 +834,8 @@ open class AdminVerticle : WebVerticle() {
         }
 
         blockingJsonGet("/nlp-engines") { front.getSupportedNlpEngineTypes() }
+
+        blockingJsonGet("/nlp-engines/entity") { front.getSupportedEntityNlpEngineTypes() }
 
         blockingJsonPost<CreateEntityQuery, EntityTypeDefinition?>(
             "/entity-type/create",

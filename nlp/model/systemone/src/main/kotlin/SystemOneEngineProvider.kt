@@ -29,7 +29,7 @@ import ai.tock.nlp.model.service.engine.Tokenizer
 import ai.tock.nlp.model.service.engine.TokenizerModelHolder
 
 /**
- * [NlpEngineProvider] for Cloudflare's hosted Clef / Clef-flash decision models.
+ * [NlpEngineProvider] for System One API-compatible decision models (Cloudflare Clef, Jev, Strands Decider...).
  * Intent classification only - see [SystemOneEntityClassifier].
  */
 class SystemOneEngineProvider : NlpEngineProvider {
@@ -38,6 +38,9 @@ class SystemOneEngineProvider : NlpEngineProvider {
     override val modelBuilder: NlpEngineModelBuilder = SystemOneNlpModelBuilder
 
     override val modelIo: NlpEngineModelIo = SystemOneNlpModelIo
+
+    // no entity extraction at all - see SystemOneEntityClassifier
+    override val supportStandaloneEntityExtraction: Boolean = false
 
     override fun getIntentClassifier(model: IntentModelHolder): IntentClassifier =
         // The persisted native model only ever holds a non-secret model-variant marker (see

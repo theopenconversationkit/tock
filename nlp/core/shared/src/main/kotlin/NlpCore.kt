@@ -45,6 +45,11 @@ interface NlpCore {
     fun supportedNlpEngineTypes(): Set<NlpEngineType>
 
     /**
+     * The nlp engines that can extract entities when the intents are classified by another engine.
+     */
+    fun supportedEntityNlpEngineTypes(): Set<NlpEngineType>
+
+    /**
      * Evaluate entity values.
      *
      * @param context the call context

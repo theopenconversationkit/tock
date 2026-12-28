@@ -196,6 +196,17 @@ interface ApplicationConfiguration {
      */
     fun getSupportedNlpEngineTypes(): Set<NlpEngineType>
 
+    /**
+     * Returns the NLP engines that can be used as [ApplicationDefinition.entityNlpEngineType]
+     * when the intents are classified by another engine.
+     */
+    fun getSupportedEntityNlpEngineTypes(): Set<NlpEngineType>
+
+    /**
+     * Is the entity engine of this application usable with its intent engine?
+     */
+    fun isEntityNlpEngineTypeSupported(application: ApplicationDefinition): Boolean
+
     fun deletePredefinedValueByName(
         entityTypeName: String,
         predefinedValue: String,
