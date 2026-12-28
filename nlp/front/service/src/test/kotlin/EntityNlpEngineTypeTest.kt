@@ -59,11 +59,13 @@ class EntityNlpEngineTypeTest : AbstractTest() {
         every { context.config.save(any<ApplicationDefinition>()) } answers { firstArg() }
 
         every { context.config.isEntityNlpEngineTypeSupported(any()) } returns true
-        ApplicationCodecService.import(namespace, dump)
+        assertTrue(ApplicationCodecService.import(namespace, dump).errorMessages.isEmpty())
         verify { context.config.save(match<ApplicationDefinition> { it.entityNlpEngineType == NlpEngineType.opennlp }) }
 
         every { context.config.isEntityNlpEngineTypeSupported(any()) } returns false
-        ApplicationCodecService.import(namespace, dump)
+        val report = ApplicationCodecService.import(namespace, dump)
+        assertTrue(report.success)
+        assertTrue(report.errorMessages.single().contains("opennlp"))
         verify {
             context.config.save(
                 match<ApplicationDefinition> { it.nlpEngineType == NlpEngineType.systemone && it.entityNlpEngineType == null },
