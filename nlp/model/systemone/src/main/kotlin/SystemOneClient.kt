@@ -41,6 +41,7 @@ import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.Url
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 /**
  * REST client for a System One API-compatible decision-model endpoint.
@@ -82,6 +83,11 @@ internal class SystemOneClient(
         val message: String? = null,
     )
 
+    @Serializable
+    private data class ErrorResponse(
+        val errors: List<CloudflareApiError> = emptyList(),
+    )
+
     @Serializable(with = RunResultSerializer::class)
     sealed class RunResult {
         abstract val model: String?
@@ -117,7 +123,12 @@ internal class SystemOneClient(
         override fun selectDeserializer(element: JsonElement): DeserializationStrategy<RunResult> =
             when {
                 "result" in element.jsonObject -> RunResult.Cloudflare.serializer()
+
                 "answers" in element.jsonObject -> RunResult.SystemOneApi.serializer()
+
+                // Cloudflare error without result
+                "success" in element.jsonObject || "errors" in element.jsonObject -> RunResult.Cloudflare.serializer()
+
                 else -> throw SerializationException("Unsupported System One API response format")
             }
     }
@@ -160,11 +171,13 @@ internal class SystemOneClient(
                 endpointUrl,
                 "Bearer ${conf.apiToken}",
                 request,
-            ).execute()
+            ).apply {
+                // the other timeouts of the client are applied to each phase (connect, write, read)
+                timeout().timeout(conf.timeoutInMs, TimeUnit.MILLISECONDS)
+            }.execute()
             .run {
                 if (!isSuccessful) {
-                    val message = errorBody()?.string()?.takeIf { it.isNotBlank() } ?: "no error message"
-                    error("System One API error (HTTP ${code()}): $message")
+                    error("System One API error (HTTP ${code()}): ${errorDetail(errorBody()?.string())}")
                 }
                 when (val response = body() ?: error("Empty System One API response")) {
                     is RunResult.Cloudflare -> {
@@ -174,7 +187,7 @@ internal class SystemOneClient(
                             error(
                                 response.errors
                                     .takeIf { it.isNotEmpty() }
-                                    ?.joinToString { it.message ?: "unknown error" }
+                                    ?.format()
                                     ?: "Cloudflare response was unsuccessful or missing its result",
                             )
                         }
@@ -185,6 +198,25 @@ internal class SystemOneClient(
                     }
                 }
             }
+
+    /**
+     * The errors listed in the [body], if they are in the Cloudflare format.
+     * This detail is logged: never add the raw body, as the provider may echo the request (user message).
+     */
+    private fun errorDetail(body: String?): String =
+        try {
+            body
+                ?.takeIf { it.isNotBlank() }
+                ?.let { json.decodeFromString<ErrorResponse>(it) }
+                ?.errors
+                ?.takeIf { it.isNotEmpty() }
+                ?.format()
+        } catch (e: SerializationException) {
+            // do not log the exception, its message contains a part of the body
+            null
+        } ?: "no readable error detail"
+
+    private fun List<CloudflareApiError>.format(): String = joinToString { "${it.message?.take(MAX_ERROR_MESSAGE_LENGTH) ?: "unknown error"} (code ${it.code})" }
 
     /**
      * Lightweight call used to check that the configured endpoint/token/model is reachable.
@@ -238,6 +270,7 @@ internal class SystemOneClient(
 
     companion object {
         internal val HEALTHCHECK_CACHE_DURATION: Duration = Duration.ofMinutes(1)
+        private const val MAX_ERROR_MESSAGE_LENGTH = 200
         private val logger = KotlinLogging.logger {}
         private val json = Json { ignoreUnknownKeys = true }
     }

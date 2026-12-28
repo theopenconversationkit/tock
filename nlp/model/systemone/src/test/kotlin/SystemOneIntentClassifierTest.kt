@@ -121,6 +121,27 @@ class SystemOneIntentClassifierTest {
     }
 
     @Test
+    fun `classifyIntent fails WHEN the answer has no probabilities`() {
+        server.start()
+        server.enqueue(
+            MockResponse()
+                .addHeader("Content-Type", "application/json")
+                .setBody("""{"answers": {"intent": {"type": "choice", "choice": "app:greetings", "confidence": 0.9}}}"""),
+        )
+        val application =
+            Application(
+                "app",
+                listOf(Intent("app:greetings", emptyList()), Intent("app:goodbye", emptyList())),
+                setOf(Locale.ENGLISH),
+            )
+
+        assertFailsWith<IllegalStateException> {
+            SystemOneIntentClassifier(SystemOneConfiguration(apiToken = "token", endpointUrl = server.url("/").toString()))
+                .classifyIntent(IntentContext(application, Locale.ENGLISH, NlpEngineType.systemone), "hello", arrayOf("hello"))
+        }
+    }
+
+    @Test
     fun `classifyIntent ranks intents by descending probability and uses intent description as criteria`() {
         server.start()
 

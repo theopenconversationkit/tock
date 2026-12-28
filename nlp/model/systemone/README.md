@@ -62,6 +62,8 @@ model database/backups and keeps credential rotation consistent across all call 
 
 Whatever the configured `tock_retrofit_log_level`, this client never logs more than the
 request and response lines: neither the headers (API token) nor the bodies (user messages).
+When a request fails, only the HTTP status and the code and message of the Cloudflare `errors` (truncated)
+are reported, not the raw body.
 
 ## How intent descriptions are used
 
@@ -97,7 +99,7 @@ and trigger an application model build for the change to take effect.
 | `tock_systemone_endpoint_url` | (empty)      | Full URL of the decision-model endpoint. For Cloudflare, include account and model path segments, e.g. `https://api.cloudflare.com/client/v4/accounts/<account-id>/ai/run/@cf/cloudflare/clef-flash`. |
 | `tock_systemone_api_token`    | (empty)      | API token (Bearer)                                                                                                                                                                                    |
 | `tock_systemone_model`        | `clef-flash` | Model identifier sent in the request body; for Cloudflare, keep it consistent with the model in the endpoint URL.                                                                                     |
-| `tock_systemone_timeout_ms`   | `10000`      | Request timeout in milliseconds                                                                                                                                                                       |
+| `tock_systemone_timeout_ms`   | `10000`      | Timeout of the whole request in ms                                                                                                                                                                    |
 
 ## Testing
 

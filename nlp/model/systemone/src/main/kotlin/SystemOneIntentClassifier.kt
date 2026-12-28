@@ -72,8 +72,8 @@ internal class SystemOneIntentClassifier(
                 )
 
         val probabilities =
-            result.answers[INTENT_QUESTION_ID]?.probabilities
-                ?: error("Clef response did not contain an answer for question \"$INTENT_QUESTION_ID\"")
+            result.answers[INTENT_QUESTION_ID]?.probabilities?.takeIf { it.isNotEmpty() }
+                ?: error("Clef response did not contain an answer with probabilities for question \"$INTENT_QUESTION_ID\"")
 
         val rankedProbabilities = probabilities.entries.sortedByDescending { it.value }
 
