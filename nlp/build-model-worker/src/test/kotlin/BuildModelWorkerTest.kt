@@ -26,6 +26,10 @@ import ai.tock.nlp.front.shared.Parser
 import ai.tock.nlp.front.shared.build.ModelBuildTrigger
 import ai.tock.nlp.front.shared.codec.alexa.AlexaCodec
 import ai.tock.nlp.front.shared.config.ApplicationDefinition
+import ai.tock.nlp.front.shared.config.Classification
+import ai.tock.nlp.front.shared.config.ClassifiedEntity
+import ai.tock.nlp.front.shared.config.ClassifiedSentence
+import ai.tock.nlp.front.shared.config.ClassifiedSentenceStatus
 import ai.tock.nlp.front.shared.config.EntityDefinition
 import ai.tock.nlp.front.shared.config.EntityTypeDefinition
 import ai.tock.nlp.front.shared.config.IntentDefinition
@@ -44,6 +48,7 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.litote.kmongo.toId
+import java.time.Instant
 import java.util.Locale
 
 class BuildModelWorkerTest {
@@ -84,6 +89,7 @@ class BuildModelWorkerTest {
             supportedLocales = setOf(Locale.ENGLISH, Locale.FRENCH),
             nlpEngineType = NlpEngineType.stanford,
             _id = "app".toId(),
+            entityNlpEngineType = NlpEngineType.opennlp,
         )
 
     private fun entityType(
@@ -122,11 +128,13 @@ class BuildModelWorkerTest {
     }
 
     private fun checkRebuiltTypes(onlyIfNotExists: Boolean) {
+        // not once per locale
+        verify(exactly = 1) { config.getEntityTypes() }
         verify(exactly = 4) { updater.updateEntityModelForEntityType(any(), any(), any(), any(), any(), any()) }
         listOf(Locale.ENGLISH, Locale.FRENCH).forEach { locale ->
             listOf(trip, place).forEach { type ->
                 verify(exactly = 1) {
-                    updater.updateEntityModelForEntityType(emptyList(), app, type, locale, NlpEngineType.stanford, onlyIfNotExists)
+                    updater.updateEntityModelForEntityType(emptyList(), app, type, locale, NlpEngineType.opennlp, onlyIfNotExists)
                 }
             }
         }
@@ -142,5 +150,29 @@ class BuildModelWorkerTest {
     fun `the completion of the missing models includes the entity types with sub entities`() {
         trigger(onlyIfModelNotExists = true)
         checkRebuiltTypes(true)
+    }
+
+    @Test
+    fun `an incremental build only updates the entity types found in the validated sentences`() {
+        val sentence =
+            ClassifiedSentence(
+                "to Paris",
+                Locale.ENGLISH,
+                app._id,
+                Instant.now(),
+                Instant.now(),
+                ClassifiedSentenceStatus.validated,
+                Classification("intent".toId(), listOf(ClassifiedEntity(place.name, "place", 3, 8))),
+                1.0,
+                1.0,
+            )
+        every { config.getSentences(status = ClassifiedSentenceStatus.validated) } returns listOf(sentence)
+
+        BuildModelWorker.buildModelWithValidatedSentences()
+
+        verify(exactly = 1) { updater.updateEntityModelForEntityType(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 1) {
+            updater.updateEntityModelForEntityType(listOf(sentence), app, place, Locale.ENGLISH, NlpEngineType.opennlp, false)
+        }
     }
 }

@@ -57,6 +57,14 @@ interface ModelCore {
     )
 
     /**
+     * Is there already a model for the sub entities of this entity type?
+     */
+    fun isEntityModelExist(
+        context: BuildContext,
+        entityType: EntityType,
+    ): Boolean
+
+    /**
      * Remove models that does not match specified applications or intents.
      */
     fun deleteOrphans(

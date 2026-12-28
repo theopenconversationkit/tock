@@ -56,6 +56,7 @@ class BuildModelWorker {
             onlyIfNotExists: Boolean = false,
         ) {
             logger.info { "Rebuild all models for application ${app.name} and nlp engine ${app.nlpEngineType.name}" }
+            val entityTypes = getEntityTypesWithSubEntities(app)
             app.supportedLocales.forEach { locale ->
                 front.updateIntentsModelForApplication(emptyList(), app, locale, app.nlpEngineType, onlyIfNotExists)
                 app.intents.forEach { intentId ->
@@ -69,18 +70,8 @@ class BuildModelWorker {
                         onlyIfNotExists,
                     )
                 }
-                getEntityTypesWithSubEntities(app).forEach { entityType ->
-                    logger.info { "start model update for ${app.name}, entity type ${entityType.name} and $locale" }
-                    // the sentences already in the model are loaded by the updater
-                    front.updateEntityModelForEntityType(
-                        emptyList(),
-                        app,
-                        entityType,
-                        locale,
-                        app.nlpEngineType,
-                        onlyIfNotExists,
-                    )
-                }
+                // the sentences already in the model are loaded by the updater
+                updateEntityModels(app, locale, entityTypes.associateWith { emptyList() }, onlyIfNotExists)
             }
         }
 
@@ -132,7 +123,7 @@ class BuildModelWorker {
                     )
                 }
 
-                updateEntityModels(app, key.language, sentences, onlyIfNotExists)
+                updateEntityModels(app, key.language, getSentencesByEntityType(app, sentences), onlyIfNotExists)
 
                 logger.info { "Model updated for ${app.name} and ${key.language}" }
             } catch (e: Throwable) {
@@ -143,30 +134,37 @@ class BuildModelWorker {
             }
         }
 
-        private fun updateEntityModels(
+        /**
+         * The entity types with sub entities found in the [sentences], with the sentences containing them.
+         */
+        private fun getSentencesByEntityType(
             app: ApplicationDefinition,
-            locale: Locale,
             sentences: List<ClassifiedSentence>,
-            onlyIfNotExists: Boolean = false,
-        ) {
+        ): Map<EntityTypeDefinition, List<ClassifiedSentence>> =
             front
                 .getEntityTypes()
                 .filter { it.subEntities.isNotEmpty() }
                 .filter { it.name.namespace() == app.namespace }
-                .forEach { entityType ->
-                    val sentencesWithEntity = sentences.filter { s -> s.classification.containsEntityOrSubEntity(entityType.name) }
-                    if (sentencesWithEntity.isNotEmpty()) {
-                        logger.info { "start model update for ${app.name}, entity type $entityType and $locale" }
-                        front.updateEntityModelForEntityType(
-                            sentencesWithEntity,
-                            app,
-                            entityType,
-                            locale,
-                            app.effectiveEntityNlpEngineType,
-                            onlyIfNotExists,
-                        )
-                    }
-                }
+                .associateWith { entityType -> sentences.filter { it.classification.containsEntityOrSubEntity(entityType.name) } }
+                .filterValues { it.isNotEmpty() }
+
+        private fun updateEntityModels(
+            app: ApplicationDefinition,
+            locale: Locale,
+            sentencesByEntityType: Map<EntityTypeDefinition, List<ClassifiedSentence>>,
+            onlyIfNotExists: Boolean,
+        ) {
+            sentencesByEntityType.forEach { (entityType, sentences) ->
+                logger.info { "start model update for ${app.name}, entity type ${entityType.name} and $locale" }
+                front.updateEntityModelForEntityType(
+                    sentences,
+                    app,
+                    entityType,
+                    locale,
+                    app.effectiveEntityNlpEngineType,
+                    onlyIfNotExists,
+                )
+            }
         }
 
         fun buildModelWithValidatedSentences(): Boolean {
