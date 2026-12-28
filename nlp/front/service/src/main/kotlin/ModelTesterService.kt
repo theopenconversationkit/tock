@@ -53,7 +53,7 @@ object ModelTesterService : ModelTester {
     val modelDAO: TestModelDAO = injector.provide()
 
     override fun testModels() {
-        config.getApplications().forEach { app ->
+        config.getApplications().filter { isModelTestSupported(it) }.forEach { app ->
             app.supportedLocales.forEach { locale ->
                 try {
                     testApplicationModel(app, locale)
@@ -63,6 +63,16 @@ object ModelTesterService : ModelTester {
             }
         }
     }
+
+    private fun isModelTestSupported(application: ApplicationDefinition): Boolean =
+        try {
+            model.isModelTestSupported(application.nlpEngineType) &&
+                model.isModelTestSupported(application.effectiveEntityNlpEngineType)
+        } catch (t: Throwable) {
+            // an application with an unknown engine must not prevent the test of the others
+            logger.error(t)
+            false
+        }
 
     private fun testApplicationModel(
         application: ApplicationDefinition,

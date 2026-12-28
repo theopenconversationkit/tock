@@ -24,6 +24,7 @@ import ai.tock.nlp.systemone.SystemOneNlpModelBuilder
 import org.junit.jupiter.api.Test
 import java.util.Locale
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class SystemOneNlpModelBuilderTest {
@@ -37,6 +38,22 @@ class SystemOneNlpModelBuilderTest {
         assertTrue(holder.nativeModel is String)
         assertEquals(SystemOneConfiguration().model, holder.nativeModel)
         assertEquals(application, holder.application)
+    }
+
+    @Test
+    fun `buildIntentModel fails WHEN there are more intents than the supported criteria`() {
+        fun build(intentCount: Int) {
+            val application = Application("app", (1..intentCount).map { Intent("app:intent$it", emptyList()) }, setOf(Locale.ENGLISH))
+            SystemOneNlpModelBuilder.buildIntentModel(
+                IntentContext(application, Locale.ENGLISH, NlpEngineType.systemone),
+                NlpApplicationConfiguration(),
+                emptyList(),
+            )
+        }
+
+        build(255)
+        val error = assertFailsWith<IllegalStateException> { build(256) }
+        assertTrue(error.message!!.contains("256 intents"))
     }
 
     @Test

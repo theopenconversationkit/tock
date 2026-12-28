@@ -42,6 +42,11 @@ class SystemOneEngineProvider : NlpEngineProvider {
     // no entity extraction at all - see SystemOneEntityClassifier
     override val supportStandaloneEntityExtraction: Boolean = false
 
+    // no training, and each classification is a call to the remote endpoint
+    override val supportModelTest: Boolean = false
+
+    override val configured: Boolean get() = SystemOneConfiguration().endpointUrl.isNotBlank()
+
     override fun getIntentClassifier(model: IntentModelHolder): IntentClassifier =
         // The persisted native model only ever holds a non-secret model-variant marker (see
         // SystemOneNlpModelBuilder) - credentials always come from live properties, never from
@@ -67,7 +72,7 @@ class SystemOneEngineProvider : NlpEngineProvider {
 
     override fun healthcheck(): () -> NlpHealthcheckResult =
         {
-            val ok = SystemOneClientProvider.getClient(SystemOneConfiguration()).healthcheck()
+            val ok = SystemOneClientProvider.getClient(SystemOneConfiguration()).cachedHealthcheck()
             NlpHealthcheckResult(
                 entityClassifier = true,
                 intentClassifier = ok,

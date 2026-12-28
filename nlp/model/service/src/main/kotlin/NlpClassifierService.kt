@@ -40,7 +40,6 @@ import ai.tock.nlp.model.service.engine.NlpEngineRepository
 import ai.tock.nlp.model.service.engine.NlpEngineRepository.getModelBuilder
 import ai.tock.nlp.model.service.engine.NlpEngineRepository.getModelIo
 import ai.tock.nlp.model.service.engine.NlpEngineRepository.getProvider
-import ai.tock.nlp.model.service.engine.NlpEngineRepository.registeredNlpEngineTypes
 import ai.tock.nlp.model.service.engine.NlpModelRepository
 import ai.tock.nlp.model.service.engine.NlpModelRepository.saveEntityModel
 import ai.tock.nlp.model.service.engine.NlpModelRepository.saveIntentModel
@@ -59,6 +58,8 @@ object NlpClassifierService : NlpClassifier {
     override fun supportedNlpEngineTypes(): Set<NlpEngineType> = NlpEngineRepository.registeredNlpEngineTypes()
 
     override fun supportedEntityNlpEngineTypes(): Set<NlpEngineType> = NlpEngineRepository.standaloneEntityNlpEngineTypes()
+
+    override fun isModelTestSupported(nlpEngineType: NlpEngineType): Boolean = getProvider(nlpEngineType).supportModelTest
 
     private fun tokenizeForIntentClassifier(
         context: IntentContext,
@@ -262,11 +263,11 @@ object NlpClassifierService : NlpClassifier {
     }
 
     fun healthcheck(): List<Pair<String, () -> Boolean>> =
-        registeredNlpEngineTypes().flatMap {
-            val healthcheck = getProvider(it).healthcheck()
+        NlpEngineRepository.configuredNlpEngineProviders().flatMap {
+            val healthcheck = it.healthcheck()
             listOf(
-                "${it.name}-entity" to { healthcheck().entityClassifier },
-                "${it.name}-intent" to { healthcheck().intentClassifier },
+                "${it.type.name}-entity" to { healthcheck().entityClassifier },
+                "${it.type.name}-intent" to { healthcheck().intentClassifier },
             )
         }
 }

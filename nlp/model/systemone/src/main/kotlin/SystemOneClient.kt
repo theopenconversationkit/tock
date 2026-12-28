@@ -40,6 +40,7 @@ import retrofit2.http.Header
 import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.Url
+import java.time.Duration
 
 /**
  * REST client for a System One API-compatible decision-model endpoint.
@@ -162,7 +163,8 @@ internal class SystemOneClient(
             ).execute()
             .run {
                 if (!isSuccessful) {
-                    error(errorBody()?.string() ?: "unknown error")
+                    val message = errorBody()?.string()?.takeIf { it.isNotBlank() } ?: "no error message"
+                    error("System One API error (HTTP ${code()}): $message")
                 }
                 when (val response = body() ?: error("Empty System One API response")) {
                     is RunResult.Cloudflare -> {
@@ -216,7 +218,26 @@ internal class SystemOneClient(
         }
     }
 
+    private class HealthcheckResult(
+        val ok: Boolean,
+        val nanoTime: Long,
+    )
+
+    private var lastHealthcheck: HealthcheckResult? = null
+
+    /**
+     * Same as [healthcheck], but the result is kept for [HEALTHCHECK_CACHE_DURATION]:
+     * the check is a real inference, and the supervision may ask for it every few seconds.
+     */
+    @Synchronized
+    fun cachedHealthcheck(nanoTime: () -> Long = System::nanoTime): Boolean =
+        lastHealthcheck
+            ?.takeIf { nanoTime() - it.nanoTime < HEALTHCHECK_CACHE_DURATION.toNanos() }
+            ?.ok
+            ?: healthcheck().also { lastHealthcheck = HealthcheckResult(it, nanoTime()) }
+
     companion object {
+        internal val HEALTHCHECK_CACHE_DURATION: Duration = Duration.ofMinutes(1)
         private val logger = KotlinLogging.logger {}
         private val json = Json { ignoreUnknownKeys = true }
     }

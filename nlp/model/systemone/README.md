@@ -34,8 +34,16 @@ A SystemOne `choice` question requires **between 2 and 255 criteria**:
   `SystemOneIntentClassifier` short-circuits straight to that intent at
   probability `1.0`.
 - Applications with **more than 255** intents are rejected with a clear
-  `IllegalStateException` at classification time: consider splitting intents across several
-  applications, or pairing this engine with a classic classifier instead.
+  `IllegalStateException` when the model is built, and at classification time (the
+  sentences are then classified as unknown). The shared intents of the namespace are counted.
+  Consider splitting intents across several applications, or using a classic classifier instead.
+
+## Calls outside of the classification
+
+- The background model tests (`tock_test_model_enabled`) skip the applications that use this engine:
+  there is no trained model to test, and each tested sentence would be a billed call.
+- The detailed healthcheck of the NLP API sends a real (minimal) request, at most once per minute.
+  The engine is not reported there if `tock_systemone_endpoint_url` is not set.
 
 Intent (and criteria option) ids are sent to the REST endpoint as-is, with no character
 escaping: Cloudflare's `choice` schema places no restriction on option id

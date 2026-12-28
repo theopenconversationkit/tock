@@ -116,6 +116,8 @@ internal object ModelCoreService : ModelCore {
         nlpClassifier.deleteOrphans(applicationsAndIntents, entityTypes)
     }
 
+    override fun isModelTestSupported(nlpEngineType: NlpEngineType): Boolean = nlpClassifier.isModelTestSupported(nlpEngineType)
+
     override fun testModel(
         context: TestContext,
         expressions: List<SampleExpression>,

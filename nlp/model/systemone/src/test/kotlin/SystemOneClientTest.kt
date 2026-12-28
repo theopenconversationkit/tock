@@ -217,6 +217,36 @@ class SystemOneClientTest {
     }
 
     @Test
+    fun `cachedHealthcheck calls the api again only when the cache has expired`() {
+        val c = client()
+        server.enqueue(MockResponse().setResponseCode(500))
+        server.enqueue(
+            MockResponse()
+                .addHeader("Content-Type", "application/json")
+                .setBody("""{"model": "clef", "answers": {}}"""),
+        )
+        val duration = SystemOneClient.HEALTHCHECK_CACHE_DURATION.toNanos()
+
+        assertEquals(false, c.cachedHealthcheck { 0 })
+        assertEquals(false, c.cachedHealthcheck { duration - 1 })
+        assertEquals(1, server.requestCount)
+        assertEquals(true, c.cachedHealthcheck { duration })
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `run reports the http status WHEN the error body is empty`() {
+        val c = client()
+        server.enqueue(MockResponse().setResponseCode(401))
+
+        val error =
+            assertFailsWith<IllegalStateException> {
+                c.run(SystemOneClient.RunRequest(model = "clef", state = "hello", questions = emptyMap()))
+            }
+        assertEquals("System One API error (HTTP 401): no error message", error.message)
+    }
+
+    @Test
     fun `healthcheck returns false without any call WHEN endpoint is not configured`() {
         assertEquals(false, SystemOneClient(SystemOneConfiguration(apiToken = "", endpointUrl = "")).healthcheck())
     }

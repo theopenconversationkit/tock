@@ -15,6 +15,7 @@
  */
 package ai.tock.nlp.systemone
 
+import ai.tock.nlp.core.Application
 import ai.tock.nlp.core.Intent
 import ai.tock.nlp.core.IntentClassification
 import ai.tock.nlp.model.IntentContext
@@ -48,10 +49,7 @@ internal class SystemOneIntentClassifier(
         if (intents.size == 1) {
             return singleIntentClassification(intents.first())
         }
-        check(intents.size <= MAX_CRITERIA) {
-            "Clef only supports up to $MAX_CRITERIA choice criteria per question, " +
-                "but this application has ${intents.size} intents"
-        }
+        checkIntentCount(context.application)
 
         val criteria = intents.associate { intent -> intent.name to intent.description?.takeIf { it.isNotBlank() } }
 
@@ -125,5 +123,13 @@ internal class SystemOneIntentClassifier(
 
         /** Clef's `choice` question type accepts between 2 and 255 criteria. */
         internal const val MAX_CRITERIA = 255
+
+        internal fun checkIntentCount(application: Application) {
+            check(application.intents.size <= MAX_CRITERIA) {
+                "Clef only supports up to $MAX_CRITERIA choice criteria per question, " +
+                    "but the application ${application.name} has ${application.intents.size} intents " +
+                    "(including the shared intents of the namespace)"
+            }
+        }
     }
 }

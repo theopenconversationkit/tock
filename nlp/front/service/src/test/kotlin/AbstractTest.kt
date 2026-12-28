@@ -17,6 +17,7 @@
 package ai.tock.nlp.front.service
 
 import ai.tock.nlp.core.DictionaryRepository
+import ai.tock.nlp.core.ModelCore
 import ai.tock.nlp.core.NlpCore
 import ai.tock.nlp.front.service.storage.ApplicationDefinitionDAO
 import ai.tock.nlp.front.service.storage.ClassifiedSentenceDAO
@@ -60,6 +61,7 @@ import java.time.Instant
 abstract class AbstractTest {
     inner class TestContext {
         val core: NlpCore = mockk(relaxed = true)
+        val modelCore: ModelCore = mockk(relaxed = true)
         val config: ApplicationConfiguration = mockk(relaxed = true)
         val executor: Executor = mockk(relaxed = true)
         val logDAO: ParseRequestLogDAO = mockk(relaxed = true)
@@ -77,6 +79,7 @@ abstract class AbstractTest {
             Kodein.Module {
                 bind<ApplicationConfiguration>() with provider { config }
                 bind<NlpCore>() with provider { core }
+                bind<ModelCore>() with provider { modelCore }
                 bind<Executor>() with provider { executor }
                 bind<ParseRequestLogDAO>() with provider { logDAO }
                 bind<ModelBuildTriggerDAO>() with provider { modelBuildTriggerDAO }

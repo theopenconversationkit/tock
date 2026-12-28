@@ -37,6 +37,8 @@ internal object NlpEngineRepository {
 
     fun standaloneEntityNlpEngineTypes(): Set<NlpEngineType> = repository.filterValues { it.supportStandaloneEntityExtraction }.keys
 
+    fun configuredNlpEngineProviders(): Collection<NlpEngineProvider> = repository.values.filter { it.configured }
+
     internal fun getProvider(nlpEngineType: NlpEngineType): NlpEngineProvider = repository[nlpEngineType] ?: error("Unknown nlp engine type : $nlpEngineType")
 
     fun getTokenizer(context: IntentContext): Tokenizer =

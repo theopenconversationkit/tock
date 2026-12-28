@@ -35,8 +35,10 @@ internal object SystemOneNlpModelBuilder : NlpEngineModelBuilder {
         context: IntentContext,
         configuration: NlpApplicationConfiguration,
         expressions: List<SampleExpression>,
-    ): IntentModelHolder =
-        IntentModelHolder(
+    ): IntentModelHolder {
+        // fail as soon as the build, and not only when a sentence is classified
+        SystemOneIntentClassifier.checkIntentCount(context.application)
+        return IntentModelHolder(
             application = context.application,
             // Only the model variant is persisted - never the API token: Clef has no local
             // training step, so the engine always rebuilds a fresh SystemOneConfiguration() from
@@ -44,6 +46,7 @@ internal object SystemOneNlpModelBuilder : NlpEngineModelBuilder {
             nativeModel = SystemOneConfiguration().model,
             configuration = configuration,
         )
+    }
 
     // Clef does not support entity extraction - use the dedicated entityNlpEngineType
     // application setting to route entity build/parse calls to another engine.

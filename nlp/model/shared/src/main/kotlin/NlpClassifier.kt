@@ -31,6 +31,11 @@ interface NlpClassifier : ModelBuilder {
      */
     fun supportedEntityNlpEngineTypes(): Set<NlpEngineType>
 
+    /**
+     * Can the quality of the models of this engine be tested in background?
+     */
+    fun isModelTestSupported(nlpEngineType: NlpEngineType): Boolean
+
     fun classifyIntent(
         context: IntentContext,
         modelHolder: ModelHolder,
