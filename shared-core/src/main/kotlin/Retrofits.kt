@@ -293,6 +293,16 @@ enum class Level {
     BODY,
 }
 
+/**
+ * Headers carrying credentials: their value is never logged.
+ */
+private val sensitiveHeaders =
+    setOf("authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key", "api-key")
+
+private const val REDACTED_HEADER_VALUE = "***"
+
+private fun Headers.loggableValue(index: Int): String = if (name(index).lowercase() in sensitiveHeaders) REDACTED_HEADER_VALUE else value(index)
+
 private class LoggingInterceptor(
     val logger: KLogger,
     val level: Level,
@@ -342,7 +352,7 @@ private class LoggingInterceptor(
                         ignoreCase = true,
                     )
                 ) {
-                    logger.info(name + ": " + headers.value(i))
+                    logger.info(name + ": " + headers.loggableValue(i))
                 }
                 i++
             }
@@ -408,7 +418,7 @@ private class LoggingInterceptor(
             var i = 0
             val count = headers.size
             while (i < count) {
-                logger.info(headers.name(i) + ": " + headers.value(i))
+                logger.info(headers.name(i) + ": " + headers.loggableValue(i))
                 i++
             }
 
