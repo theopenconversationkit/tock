@@ -119,6 +119,19 @@ class RequestQueueingTest {
         assertEquals(2, processed.size)
     }
 
+    @Test
+    fun `GIVEN a bot not installed yet WHEN its webhook is delivered THEN it is delivered again, and replayed once the bot is installed`() {
+        val message = queueing.message(QueuedRequest.of(webhook()))
+        status = 404
+
+        assertFalse(queueing.processMessage(message))
+
+        status = 200
+        assertTrue(queueing.processMessage(message))
+        assertTrue(queueing.processMessage(message))
+        assertEquals(2, processed.size)
+    }
+
     /** A process that dies never answers: the lease stays, as after a timeout of the function. */
     private fun dyingQueueing(store: DeduplicationStore) =
         RequestQueueing(

@@ -82,8 +82,8 @@ class RequestQueueing(
     /**
      * Processes a message of the queue, once.
      *
-     * @return false if the message must be delivered again: it could not be processed, the route answered 5xx, or
-     * another delivery is being processed (it may still fail, or its process may be dead)
+     * @return false if the message must be delivered again: it could not be processed, the route answered 5xx, no route
+     * was found (the bots could not be installed yet: a webhook is only queued for the route of a connector), or another delivery is being processed (it may still fail, or its process may be dead)
      */
     fun processMessage(message: String): Boolean {
         val request =
@@ -106,7 +106,9 @@ class RequestQueueing(
         val processed =
             try {
                 // a streamed response is drained: its work is awaited at its end
-                process(request.toHttpRequest()).also { response -> if (response.stream != null) runBlocking { response.bufferedBody() } }.status < 500
+                val status = process(request.toHttpRequest()).also { response -> if (response.stream != null) runBlocking { response.bufferedBody() } }.status
+                if (status == 404) logger.warn { "no route for ${request.path} ${request.id}: its bot is not installed, to deliver again" }
+                status < 500 && status != 404
             } catch (e: Exception) {
                 logger.error(e) { "${request.path} ${request.id} failed" }
                 false

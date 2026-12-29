@@ -92,6 +92,9 @@ processed by the first delivery after this delay. It must be longer than the pro
 the visibility timeout of the SQS queue: otherwise, the deliveries refused in the meantime count as failures, and may
 send the message to the dead-letter queue.
 
+A message is also delivered again when no route answers its path (404): the configuration of its bot could not be loaded
+yet. Remove the path of a deleted connector from `queuedPaths`, and set a dead-letter queue.
+
 ### Periodic tasks
 
 A frozen process never runs a timer. The periodic tasks are registered by name, and an external scheduler

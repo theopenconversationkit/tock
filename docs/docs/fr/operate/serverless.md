@@ -93,6 +93,9 @@ le message est traité par la première livraison après ce délai. Il doit êtr
 et plus court que le délai de visibilité (*visibility timeout*) de la file SQS : sinon, les livraisons refusées entre-temps
 comptent comme des échecs, et peuvent envoyer le message dans la file de rebut (*dead-letter queue*).
 
+Un message est aussi livré à nouveau quand aucune route ne répond à son chemin (404) : la configuration de son bot n'a pas
+encore pu être chargée. Retirez de `queuedPaths` le chemin d'un connecteur supprimé, et configurez une file de rebut.
+
 ### Tâches périodiques
 
 Un process gelé n'exécute jamais de minuterie. Les tâches périodiques sont enregistrées par nom, et un
