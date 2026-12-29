@@ -3613,6 +3613,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#system-one-classification-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        System One classification model
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4478,6 +4489,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#system-one-classification-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        System One classification model
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4707,6 +4729,7 @@ The ones coming from the various NLP libraries, <code>EngineType</code>:</p>
 <li>Stanford (optional <a href="https://github.com/theopenconversationkit/tock-corenlp"><code>tock-corenlp</code></a> module)</li>
 <li>Rasa</li>
 <li>OpenNlp</li>
+<li>System One (see below)</li>
 </ul>
 <p>For entities, implementations extend <code>EntityTypeClassifier</code>.
 These types are retrieved in <code>NlpEngineRepository</code>, with <code>getIntentClassifier</code> for intents and <code>getEntityClassifier</code> for entities, according to the <code>EngineType</code> defined in the bot configuration.</p>
@@ -4719,6 +4742,17 @@ Classification and NLP modules are loaded by dependency injection in <code>Front
 <li>Example: <code>OpenNlpEngineProvider.kt</code>
 You need to create a new NLP provider implementing the <code>NlpEngineProvider</code> interface, and to declare it in <code>META-INF/services/ai.tock.nlp.model.service.engine.NlpEngineProvider</code>.</li>
 </ul>
+<h3 id="system-one-classification-model">System One classification model</h3>
+<p>System One is a REST API contract for decision models. The <code>tock-nlp-model-systemone</code> module integrates it
+in Tock (<code>systemone</code> engine). It is compatible with the providers that directly expose this API (Jev, Strands Decider),
+and with <a href="https://blog.cloudflare.com/clef-decision-models/">Clef</a>, hosted by Cloudflare.</p>
+<p>These models <strong>only classify intents</strong>. To extract entities, select in Studio an <strong>entity NLU engine</strong>
+different from the NLU engine (<code>ApplicationDefinition.entityNlpEngineType</code>, same as <code>nlpEngineType</code> by default).
+This choice is not specific to System One, but the entity engine must be able to work without classifying the intents
+(<code>NlpEngineProvider.supportStandaloneEntityExtraction</code>): this is not the case of Rasa.</p>
+<p>The classification relies on the <strong>description of the intents</strong> set in Studio: the more precise it is,
+the more reliable the classification. See <code>nlp/model/systemone/README.md</code> for the details, and
+<a href="../../../operate/configuration.html#system-one-models">Configuration</a> for the properties.</p>
 <h2 id="entity-models">Entity models</h2>
 <p>The default entity models in Tock come from dictionaries or from Duckling.</p>
 <h3 id="entity-providers">Entity providers</h3>
@@ -5087,7 +5121,7 @@ Don't forget to restart <code>botApi</code> and <code>botAdmin</code> if you get
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="October 9, 2026 16:17:42 UTC">October 9, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 29, 2026 16:58:38 UTC">December 29, 2026</span>
   </span>
 
     

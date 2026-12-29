@@ -3613,6 +3613,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#le-modele-de-classification-system-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Le modèle de classification System One
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4478,6 +4489,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#le-modele-de-classification-system-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Le modèle de classification System One
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4707,6 +4729,7 @@ Ceux qui viennent des différentes libs de NLP <code>EngineType</code> :</p>
 <li>Stanford (module optionnel <a href="https://github.com/theopenconversationkit/tock-corenlp"><code>tock-corenlp</code></a>)</li>
 <li>Rasa</li>
 <li>OpenNlp</li>
+<li>System One (voir plus bas)</li>
 </ul>
 <p>Pour les entités des implémentations étendent <code>EntityTypeClassifier</code>
 Ces types sont trouvés notamment lors de <code>getIntentClassifier</code> pour les intentions et <code>getEntityClassifier</code> dans NlpEngineRepository, définit dans le bot configuration avec le <code>EngineType</code> de défini</p>
@@ -4719,6 +4742,17 @@ Les modules de classification ou de la nlp sont chargés via injection de dépen
 <li>Exemple : <code>OpenNlpEngineProvider.kt</code>
 Il semble nécessaire de créer un nouveau provider de NLP et d'implémenter l'interface <code>NlpEngineProvider</code> et d'ajouter la définition dans <code>META-INF/services/ai.tock.nlp.model.service.engine.NlpEngineProvider</code></li>
 </ul>
+<h3 id="le-modele-de-classification-system-one">Le modèle de classification System One</h3>
+<p>System One est un contrat d'API REST pour les modèles de décision. Le module <code>tock-nlp-model-systemone</code> l'intègre
+dans Tock (moteur <code>systemone</code>). Il est compatible avec les fournisseurs qui exposent directement cette API (Jev, Strands Decider),
+et avec <a href="https://blog.cloudflare.com/clef-decision-models/">Clef</a>, hébergé par Cloudflare.</p>
+<p>Ces modèles ne font <strong>que de la classification d'intentions</strong>. Pour extraire des entités, il faut choisir dans Studio
+un <strong>moteur NLU des entités</strong> différent du moteur NLU (<code>ApplicationDefinition.entityNlpEngineType</code>,
+égal à <code>nlpEngineType</code> par défaut). Ce choix n'est pas réservé à System One, mais le moteur d'entités doit pouvoir
+fonctionner sans classifier les intentions (<code>NlpEngineProvider.supportStandaloneEntityExtraction</code>) : ce n'est pas le cas de Rasa.</p>
+<p>La classification s'appuie sur la <strong>description des intentions</strong> saisie dans Studio : plus elle est précise,
+plus la classification est fiable. Voir <code>nlp/model/systemone/README.md</code> pour le fonctionnement détaillé, et
+<a href="../../../operate/configuration.html#modeles-system-one">Configuration</a> pour les propriétés.</p>
 <h2 id="les-modeles-dentites">Les modèles d'entités</h2>
 <p>Ls modèles d'entités par défaut dans Tock sont ceux provenant de dictionnaires ou de duckling.</p>
 <h3 id="les-providers-dentites">Les providers d'entités</h3>
@@ -5087,7 +5121,7 @@ Ne pas oublier de relancer <code>botApi</code> et <code>botAdmin</code> si vous 
     <span class="md-icon" title="Dernière mise à jour">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="9 octobre 2026 16:17:42 UTC">9 octobre 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="29 décembre 2026 16:58:38 UTC">29 décembre 2026</span>
   </span>
 
     
