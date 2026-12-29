@@ -26,6 +26,16 @@ import ai.tock.nlp.core.NlpEngineType
 interface NlpClassifier : ModelBuilder {
     fun supportedNlpEngineTypes(): Set<NlpEngineType>
 
+    /**
+     * The nlp engines that can extract entities when the intents are classified by another engine.
+     */
+    fun supportedEntityNlpEngineTypes(): Set<NlpEngineType>
+
+    /**
+     * Can the quality of the models of this engine be tested in background?
+     */
+    fun isModelTestSupported(nlpEngineType: NlpEngineType): Boolean
+
     fun classifyIntent(
         context: IntentContext,
         modelHolder: ModelHolder,

@@ -83,6 +83,13 @@ data class ApplicationWithIntents(
      * The id of the app.
      */
     val _id: Id<ApplicationDefinition>?,
+    /**
+     * Optional dedicated nlp engine used for entity models/calls, independent from [nlpEngineType].
+     * `null` means "same as [nlpEngineType]" (the historical behaviour).
+     */
+    @OptIn(ExperimentalVersionOverloading::class)
+    @IntroducedAt("26.9.4")
+    val entityNlpEngineType: NlpEngineType? = null,
 ) {
     constructor(application: ApplicationDefinition, intents: List<IntentDefinition>, namespacesIntents: List<IntentDefinition>) :
         this(
@@ -100,6 +107,7 @@ data class ApplicationWithIntents(
             application.normalizeText,
             namespacesIntents.sortedWith(compareBy({ it.label }, { it.name })),
             application._id,
+            application.entityNlpEngineType,
         )
 
     fun toApplication(): ApplicationDefinition =
@@ -118,5 +126,6 @@ data class ApplicationWithIntents(
             knownIntentThreshold,
             normalizeText,
             _id ?: newId(),
+            entityNlpEngineType,
         )
 }

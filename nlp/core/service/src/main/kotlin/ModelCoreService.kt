@@ -62,7 +62,7 @@ internal object ModelCoreService : ModelCore {
             .forEach {
                 nlpClassifier.warmupEntityModel(
                     EntityCallContextForIntent(
-                        CallContext(context.application, context.language, context.engineType),
+                        CallContext(context.application, context.language, context.engineType, entityEngineType = context.entityEngineType),
                         it,
                     ),
                 )
@@ -115,6 +115,8 @@ internal object ModelCoreService : ModelCore {
     ) {
         nlpClassifier.deleteOrphans(applicationsAndIntents, entityTypes)
     }
+
+    override fun isModelTestSupported(nlpEngineType: NlpEngineType): Boolean = nlpClassifier.isModelTestSupported(nlpEngineType)
 
     override fun testModel(
         context: TestContext,

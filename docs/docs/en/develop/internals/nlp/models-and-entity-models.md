@@ -13,6 +13,7 @@ The ones coming from the various NLP libraries, `EngineType`:
 - Stanford (optional [`tock-corenlp`](https://github.com/theopenconversationkit/tock-corenlp) module)
 - Rasa
 - OpenNlp
+- System One (see below)
 
 For entities, implementations extend `EntityTypeClassifier`.
 These types are retrieved in `NlpEngineRepository`, with `getIntentClassifier` for intents and `getEntityClassifier` for entities, according to the `EngineType` defined in the bot configuration.
@@ -27,6 +28,20 @@ NLP models are loaded through SPI, with `tock.nlp.model.service.engine.NlpEngine
 
 - Example: `OpenNlpEngineProvider.kt`
 You need to create a new NLP provider implementing the `NlpEngineProvider` interface, and to declare it in `META-INF/services/ai.tock.nlp.model.service.engine.NlpEngineProvider`.
+
+### System One classification model
+System One is a REST API contract for decision models. The `tock-nlp-model-systemone` module integrates it
+in Tock (`systemone` engine). It is compatible with the providers that directly expose this API (Jev, Strands Decider),
+and with [Clef](https://blog.cloudflare.com/clef-decision-models/), hosted by Cloudflare.
+
+These models **only classify intents**. To extract entities, select in Studio an **entity NLU engine**
+different from the NLU engine (`ApplicationDefinition.entityNlpEngineType`, same as `nlpEngineType` by default).
+This choice is not specific to System One, but the entity engine must be able to work without classifying the intents
+(`NlpEngineProvider.supportStandaloneEntityExtraction`): this is not the case of Rasa.
+
+The classification relies on the **description of the intents** set in Studio: the more precise it is,
+the more reliable the classification. See `nlp/model/systemone/README.md` for the details, and
+[Configuration](../../../operate/configuration.md#system-one-models) for the properties.
 
 ## Entity models
 The default entity models in Tock come from dictionaries or from Duckling.

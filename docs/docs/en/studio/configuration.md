@@ -34,7 +34,10 @@ To add an application, click on _Create New Application_ :
 [`tock-corenlp`](https://github.com/theopenconversationkit/tock-corenlp) module is installed
 (see [Installation](../operate/installation.md)). The _bgem3_ engine uses models hosted on Amazon SageMaker
 (see [Configuration](../operate/configuration.md#amazon-sagemaker-models)), and the optional `tock-nlp-model-rasa`
-module adds a [Rasa](https://rasa.com/) engine.
+module adds a [Rasa](https://rasa.com/) engine. The _systemone_ engine uses a remote decision model
+(see [Configuration](../operate/configuration.md#system-one-models)) and only classifies intents.
+
+* If needed, select a different NLU engine for the entities, for example _opennlp_ with the _systemone_ engine
 
 ### Edit, import and export an application
 

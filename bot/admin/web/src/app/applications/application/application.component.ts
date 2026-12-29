@@ -20,6 +20,7 @@ export class ApplicationComponent implements OnInit {
   newApplication: boolean;
   newLocale: string;
   nlpEngineType: string;
+  entityNlpEngineType: string | null;
   nlpEngineTypeChange: Subject<NlpEngineType> = new Subject();
 
   @ViewChild('appLabel') appLabel: ElementRef;
@@ -61,6 +62,7 @@ export class ApplicationComponent implements OnInit {
         );
       }
       this.nlpEngineType = this.application.nlpEngineType.name;
+      this.entityNlpEngineType = this.application.entityNlpEngineType?.name ?? null;
       if (this.application) {
         setTimeout((_) => {
           this.appLabel.nativeElement.focus();
@@ -104,6 +106,7 @@ export class ApplicationComponent implements OnInit {
       );
     } else {
       this.application.nlpEngineType = this.state.supportedNlpEngines.find((e) => e.name === this.nlpEngineType);
+      this.application.entityNlpEngineType = this.findEntityNlpEngine(this.entityNlpEngineType);
       this.applicationService.saveApplication(this.application).subscribe({
         next: (app) => {
           this.applicationService.refreshCurrentApplication(app);
@@ -156,7 +159,33 @@ export class ApplicationComponent implements OnInit {
     );
   }
 
+  /** The engines that can be used for the entities, in place of the engine selected for the intents. */
+  get dedicatedEntityNlpEngines(): NlpEngineType[] {
+    const engines = this.state.supportedEntityNlpEngines ?? [];
+    const current = this.application.entityNlpEngineType;
+    // always display the current engine, even if the supported engines are not (yet) loaded
+    const all = current && !engines.some((e) => e.name === current.name) ? [...engines, current] : engines;
+    return all.filter((e) => e.name !== this.nlpEngineType);
+  }
+
+  private findEntityNlpEngine(type: string | null): NlpEngineType | null {
+    if (!type) return null;
+    const current = this.application.entityNlpEngineType;
+    // keep the current engine if it is not in the supported engines (not loaded for example): the server checks it
+    return this.state.supportedEntityNlpEngines?.find((e) => e.name === type) ?? (current?.name === type ? current : null);
+  }
+
+  changeEntityNlpEngine(type: string | null): void {
+    this.application.entityNlpEngineType = this.findEntityNlpEngine(type);
+    // refresh the displayed configuration
+    this.nlpEngineTypeChange.next(this.application.nlpEngineType);
+  }
+
   changeNlpEngine(type: string): void {
+    if (this.entityNlpEngineType === type) {
+      this.entityNlpEngineType = null;
+      this.application.entityNlpEngineType = null;
+    }
     this.nlpEngineTypeChange.next(this.state.supportedNlpEngines.find((e) => e.name === type));
   }
 }

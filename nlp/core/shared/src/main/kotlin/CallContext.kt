@@ -27,4 +27,8 @@ data class CallContext(
     val language: Locale,
     val engineType: NlpEngineType = opennlp,
     val evaluationContext: EntityEvaluationContext = EntityEvaluationContext(),
+    /** Engine type used for entity-related calls. Defaults to [engineType] so a single engine is used unless overridden. */
+    @OptIn(ExperimentalVersionOverloading::class)
+    @IntroducedAt("26.9.4")
+    val entityEngineType: NlpEngineType = engineType,
 )

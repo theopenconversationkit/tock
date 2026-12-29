@@ -42,6 +42,7 @@ export class StateService implements AuthListener {
 
   locales: Entry<string, string>[];
   supportedNlpEngines: NlpEngineType[];
+  supportedEntityNlpEngines: NlpEngineType[];
 
   user: User;
   namespaces: UserNamespace[];

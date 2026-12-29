@@ -125,6 +125,7 @@ description: "Vue d'ensemble du dépôt des sources de Tock : modules de la plat
 │       ├── sagemaker : modèle hébergé sur AWS SageMaker
 │       ├── service : classes pour implémenter un nouveau moteur de NLP
 │       ├── shared : classes partagées DTO 
+│       ├── systemone : client de modèles de décision compatibles System One
 │       └── storage-mongo : Enregistrement dans la base mongo des différentes types de libraries détection Nlp
 ```
 ## Scripts :

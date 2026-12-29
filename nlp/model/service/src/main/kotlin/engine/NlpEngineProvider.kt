@@ -40,6 +40,27 @@ interface NlpEngineProvider {
     val modelIo: NlpEngineModelIo
 
     /**
+     * Can this engine extract entities when the intents are classified by another engine?
+     * Must be false if the engine does not extract entities at all,
+     * or if its entity classifier depends on its own intent classification.
+     */
+    val supportStandaloneEntityExtraction: Boolean get() = true
+
+    /**
+     * Can the quality of the models be tested in background, by training a model
+     * with a part of the sentences and by classifying the other ones?
+     * Must be false if there is no training: the test would be irrelevant,
+     * and each tested sentence may be a billed call to a remote service.
+     */
+    val supportModelTest: Boolean get() = true
+
+    /**
+     * Is this engine usable with the current settings?
+     * If not, it is not reported in the detailed healthcheck.
+     */
+    val configured: Boolean get() = true
+
+    /**
      * Returns the intent classifier from this [IntentModelHolder].
      */
     fun getIntentClassifier(model: IntentModelHolder): IntentClassifier

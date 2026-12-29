@@ -27,4 +27,8 @@ data class BuildContext(
     val engineType: NlpEngineType = NlpEngineType.opennlp,
     /** update the model only if he does not exist already */
     val onlyIfNotExists: Boolean = false,
+    /** Engine type used for entity-related calls. Defaults to [engineType] so a single engine is used unless overridden. */
+    @OptIn(ExperimentalVersionOverloading::class)
+    @IntroducedAt("26.9.4")
+    val entityEngineType: NlpEngineType = engineType,
 )

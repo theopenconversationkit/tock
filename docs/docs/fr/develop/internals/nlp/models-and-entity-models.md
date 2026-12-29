@@ -13,6 +13,7 @@ Ceux qui viennent des différentes libs de NLP `EngineType` :
 - Stanford (module optionnel [`tock-corenlp`](https://github.com/theopenconversationkit/tock-corenlp))
 - Rasa
 - OpenNlp
+- System One (voir plus bas)
 
 Pour les entités des implémentations étendent `EntityTypeClassifier`
 Ces types sont trouvés notamment lors de `getIntentClassifier` pour les intentions et `getEntityClassifier` dans NlpEngineRepository, définit dans le bot configuration avec le `EngineType` de défini
@@ -27,6 +28,20 @@ Les injections de dépendences pour les modèles de NLP participent à leur char
 
 - Exemple : `OpenNlpEngineProvider.kt`
 Il semble nécessaire de créer un nouveau provider de NLP et d'implémenter l'interface `NlpEngineProvider` et d'ajouter la définition dans `META-INF/services/ai.tock.nlp.model.service.engine.NlpEngineProvider`
+
+### Le modèle de classification System One
+System One est un contrat d'API REST pour les modèles de décision. Le module `tock-nlp-model-systemone` l'intègre
+dans Tock (moteur `systemone`). Il est compatible avec les fournisseurs qui exposent directement cette API (Jev, Strands Decider),
+et avec [Clef](https://blog.cloudflare.com/clef-decision-models/), hébergé par Cloudflare.
+
+Ces modèles ne font **que de la classification d'intentions**. Pour extraire des entités, il faut choisir dans Studio
+un **moteur NLU des entités** différent du moteur NLU (`ApplicationDefinition.entityNlpEngineType`,
+égal à `nlpEngineType` par défaut). Ce choix n'est pas réservé à System One, mais le moteur d'entités doit pouvoir
+fonctionner sans classifier les intentions (`NlpEngineProvider.supportStandaloneEntityExtraction`) : ce n'est pas le cas de Rasa.
+
+La classification s'appuie sur la **description des intentions** saisie dans Studio : plus elle est précise,
+plus la classification est fiable. Voir `nlp/model/systemone/README.md` pour le fonctionnement détaillé, et
+[Configuration](../../../operate/configuration.md#modeles-system-one) pour les propriétés.
 
 ## Les modèles d'entités
 Ls modèles d'entités par défaut dans Tock sont ceux provenant de dictionnaires ou de duckling.

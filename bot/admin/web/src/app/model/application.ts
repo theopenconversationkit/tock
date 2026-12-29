@@ -32,7 +32,9 @@ export class Application {
     public knownIntentThreshold: number,
     public normalizeText: boolean,
     public namespaceIntents: Intent[],
-    public _id?: string
+    public _id?: string,
+    /** Dedicated engine for the entities. The engine of the intents is used if not set. */
+    public entityNlpEngineType?: NlpEngineType
   ) {}
 
   clone(): Application {
@@ -50,7 +52,8 @@ export class Application {
       this.knownIntentThreshold,
       this.normalizeText,
       this.namespaceIntents,
-      this._id
+      this._id,
+      this.entityNlpEngineType
     );
   }
 
@@ -118,6 +121,7 @@ export class Application {
     const result = Object.assign(value, json, {
       intents: Intent.fromJSONArray(json.intents),
       nlpEngineType: NlpEngineType.fromJSON(json.nlpEngineType),
+      entityNlpEngineType: json.entityNlpEngineType ? NlpEngineType.fromJSON(json.entityNlpEngineType) : null,
       label: json.label || json.name,
       namespaceIntents: Intent.fromJSONArray(json.namespaceIntents)
     });

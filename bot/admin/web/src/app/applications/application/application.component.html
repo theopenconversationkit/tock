@@ -264,6 +264,29 @@
           }
         </nb-radio-group>
       </div>
+      <div class="col-6 col-lg-3">
+        <label
+          for="entityEngine"
+          class="label d-block"
+        >
+          {{ 'applications.application.entityNluEngineLabel' | transloco }}
+        </label>
+        <nb-select
+          fullWidth
+          id="entityEngine"
+          [(ngModel)]="entityNlpEngineType"
+          (selectedChange)="changeEntityNlpEngine($event)"
+          [placeholder]="'applications.application.sameNluEngineOption' | transloco"
+          [nbTooltip]="'applications.application.entityNluEngineTooltip' | transloco"
+        >
+          <nb-option [value]="null">{{ 'applications.application.sameNluEngineOption' | transloco }}</nb-option>
+          @for (engine of dedicatedEntityNlpEngines; track engine.name) {
+          <nb-option [value]="engine.name">
+            {{ engine.name }}
+          </nb-option>
+          }
+        </nb-select>
+      </div>
     </div>
     } @if (!newApplication && state.locales) {
     <div class="row mb-4">

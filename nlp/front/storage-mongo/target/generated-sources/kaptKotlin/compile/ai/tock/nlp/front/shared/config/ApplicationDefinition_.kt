@@ -22,6 +22,12 @@ import org.litote.kmongo.`property`.KPropertyPath
 private val ___id: KProperty1<ApplicationDefinition, Id<ApplicationDefinition>?>
   get() = ApplicationDefinition::_id
 
+private val __EffectiveEntityNlpEngineType: KProperty1<ApplicationDefinition, NlpEngineType?>
+  get() = ApplicationDefinition::effectiveEntityNlpEngineType
+
+private val __EntityNlpEngineType: KProperty1<ApplicationDefinition, NlpEngineType?>
+  get() = ApplicationDefinition::entityNlpEngineType
+
 private val __IntentStatesMap:
     KProperty1<ApplicationDefinition, Map<Id<IntentDefinition>, Set<String>>?>
   get() = ApplicationDefinition::intentStatesMap
@@ -72,6 +78,12 @@ public class ApplicationDefinition_<T>(
   public val _id: KPropertyPath<T, Id<ApplicationDefinition>?>
     get() = KPropertyPath(this, ___id)
 
+  public val effectiveEntityNlpEngineType: KPropertyPath<T, NlpEngineType?>
+    get() = KPropertyPath(this, __EffectiveEntityNlpEngineType)
+
+  public val entityNlpEngineType: KPropertyPath<T, NlpEngineType?>
+    get() = KPropertyPath(this, __EntityNlpEngineType)
+
   public val intentStatesMap: KMapSimplePropertyPath<T, Id<IntentDefinition>?, Set<String>?>
     get() = KMapSimplePropertyPath(this, __IntentStatesMap)
 
@@ -117,6 +129,12 @@ public class ApplicationDefinition_<T>(
   public companion object {
     public val _id: KProperty1<ApplicationDefinition, Id<ApplicationDefinition>?>
       get() = ___id
+
+    public val EffectiveEntityNlpEngineType: KProperty1<ApplicationDefinition, NlpEngineType?>
+      get() = __EffectiveEntityNlpEngineType
+
+    public val EntityNlpEngineType: KProperty1<ApplicationDefinition, NlpEngineType?>
+      get() = __EntityNlpEngineType
 
     public val IntentStatesMap:
         KMapSimplePropertyPath<ApplicationDefinition, Id<IntentDefinition>?, Set<String>?>
@@ -170,6 +188,12 @@ public class ApplicationDefinition_Col<T>(
   public val _id: KPropertyPath<T, Id<ApplicationDefinition>?>
     get() = KPropertyPath(this, ___id)
 
+  public val effectiveEntityNlpEngineType: KPropertyPath<T, NlpEngineType?>
+    get() = KPropertyPath(this, __EffectiveEntityNlpEngineType)
+
+  public val entityNlpEngineType: KPropertyPath<T, NlpEngineType?>
+    get() = KPropertyPath(this, __EntityNlpEngineType)
+
   public val intentStatesMap: KMapSimplePropertyPath<T, Id<IntentDefinition>?, Set<String>?>
     get() = KMapSimplePropertyPath(this, __IntentStatesMap)
 
@@ -221,6 +245,12 @@ public class ApplicationDefinition_Map<T, K>(
 ) : KMapPropertyPath<T, K, ApplicationDefinition?, ApplicationDefinition_<T>>(previous, property) {
   public val _id: KPropertyPath<T, Id<ApplicationDefinition>?>
     get() = KPropertyPath(this, ___id)
+
+  public val effectiveEntityNlpEngineType: KPropertyPath<T, NlpEngineType?>
+    get() = KPropertyPath(this, __EffectiveEntityNlpEngineType)
+
+  public val entityNlpEngineType: KPropertyPath<T, NlpEngineType?>
+    get() = KPropertyPath(this, __EntityNlpEngineType)
 
   public val intentStatesMap: KMapSimplePropertyPath<T, Id<IntentDefinition>?, Set<String>?>
     get() = KMapSimplePropertyPath(this, __IntentStatesMap)

@@ -42,7 +42,7 @@ import org.litote.kmongo.save
 internal object ApplicationDefinitionMongoDAO : ApplicationDefinitionDAO {
     private val logger = KotlinLogging.logger {}
 
-    private val col: MongoCollection<ApplicationDefinition> by lazy {
+    internal val col: MongoCollection<ApplicationDefinition> by lazy {
         val c = database.getCollection<ApplicationDefinition>()
         try {
             c.ensureUniqueIndex(Name, Namespace)

@@ -64,6 +64,13 @@ internal class ApplicationDefinition_Serializer : StdSerializer<ApplicationDefin
     gen.writeName("_id")
     val __id_ = value._id
     serializers.writeValue(gen, __id_)
+    gen.writeName("entityNlpEngineType")
+    val _entityNlpEngineType_ = value.entityNlpEngineType
+    if (_entityNlpEngineType_ == null) {
+      gen.writeNull()
+    } else {
+      serializers.writeValue(gen, _entityNlpEngineType_)
+    }
     gen.writeEndObject()
   }
 }

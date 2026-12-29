@@ -65,6 +65,12 @@ interface ModelCore {
     )
 
     /**
+     * Can [testModel] be used with this engine?
+     * False for the engines without training, as each tested sentence may be a billed call to a remote service.
+     */
+    fun isModelTestSupported(nlpEngineType: NlpEngineType): Boolean
+
+    /**
      * Test a model and returns a report.
      */
     fun testModel(

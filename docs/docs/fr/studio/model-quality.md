@@ -54,6 +54,7 @@ Cet onglet donne l'évolution de la pertinence des tests partiels de modèle.
 
 > Par défaut, les tests sont programmés pour être lancés de minuit à 5h du matin, toutes les 10 minutes.
 > Il est possible de configurer ce comportement avec la propriété `tock_test_model_timeframe` : les heures de début et de fin, séparées par une virgule (par défaut : `0,5`).
+> Les applications dont le moteur NLU n'a pas d'entraînement (_systemone_, _bgem3_) ne sont pas testées : chaque phrase testée serait un appel au service distant.
 
 
 ## L'onglet _Test Intent Errors_

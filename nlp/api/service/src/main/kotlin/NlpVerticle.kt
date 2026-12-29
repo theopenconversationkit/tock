@@ -227,12 +227,16 @@ class NlpVerticle : WebVerticle() {
             }
         }
 
-    override fun detailedHealthcheck(): (RoutingContext) -> Unit =
-        detailedHealthcheck(
-            listOf(
-                Pair("duckling_service", { FrontClient.healthcheck() }),
-                Pair("tock_front_database", { pingMongoDatabase(TOCK_FRONT_DATABASE) }),
-                Pair("tock_model_database", { pingMongoDatabase(TOCK_MODEL_DATABASE) }),
-            ) + NlpClassifierService.healthcheck(),
-        )
+    override fun detailedHealthcheck(): (RoutingContext) -> Unit {
+        val healthcheck =
+            detailedHealthcheck(
+                listOf(
+                    Pair("duckling_service", { FrontClient.healthcheck() }),
+                    Pair("tock_front_database", { pingMongoDatabase(TOCK_FRONT_DATABASE) }),
+                    Pair("tock_model_database", { pingMongoDatabase(TOCK_MODEL_DATABASE) }),
+                ) + NlpClassifierService.healthcheck(),
+            )
+        // these checks are blocking calls (databases, remote services): do not run them in the event loop
+        return { context -> executor.executeBlocking { healthcheck(context) } }
+    }
 }
