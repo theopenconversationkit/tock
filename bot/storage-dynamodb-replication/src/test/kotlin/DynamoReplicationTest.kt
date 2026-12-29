@@ -18,6 +18,7 @@ package ai.tock.storage.dynamodb.replication
 
 import ai.tock.bot.admin.answer.AnswerConfigurationType
 import ai.tock.bot.admin.bot.BotApplicationConfigurationDAO
+import ai.tock.bot.admin.bot.BotConfiguration
 import ai.tock.bot.admin.story.StoryDefinitionConfiguration
 import ai.tock.bot.admin.story.StoryDefinitionConfigurationDAO
 import ai.tock.bot.connector.ConnectorMessage
@@ -30,11 +31,13 @@ import ai.tock.bot.engine.action.SendSentence
 import ai.tock.bot.engine.dialog.Dialog
 import ai.tock.bot.engine.dialog.Story
 import ai.tock.bot.engine.feature.FeatureDAO
+import ai.tock.bot.engine.feature.FeatureState
 import ai.tock.bot.engine.user.PlayerId
 import ai.tock.bot.engine.user.PlayerType
 import ai.tock.bot.engine.user.UserTimeline
 import ai.tock.bot.engine.user.UserTimelineDAO
 import ai.tock.bot.mongo.DialogCol
+import ai.tock.bot.mongo.DialogDataLoader
 import ai.tock.bot.mongo.MONGO_DATABASE
 import ai.tock.bot.mongo.botMongoModule
 import ai.tock.nlp.front.service.storage.ClassifiedSentenceDAO
@@ -57,8 +60,11 @@ import ai.tock.shared.injector
 import ai.tock.shared.provide
 import ai.tock.shared.sharedTestModule
 import ai.tock.shared.tockInternalInjector
+import ai.tock.storage.dynamodb.BotApplicationConfigurationDynamoDAO
+import ai.tock.storage.dynamodb.DynamoStore
 import ai.tock.storage.dynamodb.FeatureDynamoDAO
 import ai.tock.storage.dynamodb.I18nDynamoDAO
+import ai.tock.storage.dynamodb.PublicationManifest
 import ai.tock.storage.dynamodb.StoryDefinitionConfigurationDynamoDAO
 import ai.tock.storage.dynamodb.UserTimelineDynamoDAO
 import ai.tock.translator.I18nDAO
@@ -85,10 +91,18 @@ import org.litote.kmongo.newId
 import org.litote.kmongo.toId
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
+import software.amazon.awssdk.services.dynamodb.model.DescribeStreamRequest
+import software.amazon.awssdk.services.dynamodb.model.DescribeStreamResponse
+import software.amazon.awssdk.services.dynamodb.model.GetRecordsRequest
+import software.amazon.awssdk.services.dynamodb.model.GetRecordsResponse
+import software.amazon.awssdk.services.dynamodb.model.GetShardIteratorRequest
+import software.amazon.awssdk.services.dynamodb.model.GetShardIteratorResponse
+import software.amazon.awssdk.services.dynamodb.streams.DynamoDbStreamsClient
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import java.util.ServiceLoader
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -153,6 +167,9 @@ class DynamoReplicationTest {
             NlpTargets(sentences, injector.provide()),
         )
 
+    /** The page after the last one read by the previous poll may be empty: the next poll reads the new records. */
+    private fun DynamoReplication.replicateAll(): Int = replicate() + replicate()
+
     private fun newUser() = PlayerId("user_${UUID.randomUUID()}", PlayerType.user)
 
     private fun timelineWithDialog(player: PlayerId): UserTimeline {
@@ -172,7 +189,7 @@ class DynamoReplicationTest {
         val timeline = timelineWithDialog(user)
         runBlocking { UserTimelineDynamoDAO.save(timeline, botDefinition) }
 
-        assertTrue(replication.replicate() > 0)
+        assertTrue(replication.replicateAll() > 0)
 
         val dialogId = timeline.currentDialog!!.id
         val loaded = runBlocking { timelines.loadWithLastValidDialog("app", user) { greetings } }
@@ -196,25 +213,25 @@ class DynamoReplicationTest {
         val user = newUser()
         val timeline = timelineWithDialog(user)
         runBlocking { UserTimelineDynamoDAO.save(timeline, botDefinition) }
-        replication.replicate()
+        replication.replicateAll()
 
         // the checkpoints are lost: the records are given again
         database.getCollection<StreamCheckpoint>("dynamodb_stream_checkpoint").drop()
         replication = newReplication()
-        assertTrue(replication.replicate() > 0)
+        assertTrue(replication.replicateAll() > 0)
 
         assertEquals(1, runBlocking { timelines.getSnapshots(timeline.currentDialog!!.id) }.size)
     }
 
     @Test
     fun `GIVEN a replication WHEN it restarts THEN it goes on from its checkpoints`() {
-        replication.replicate()
+        replication.replicateAll()
         val restarted = newReplication()
-        assertEquals(0, restarted.replicate())
+        assertEquals(0, restarted.replicateAll())
 
         val user = newUser()
         runBlocking { UserTimelineDynamoDAO.save(timelineWithDialog(user), botDefinition) }
-        assertTrue(restarted.replicate() > 0)
+        assertTrue(restarted.replicateAll() > 0)
         assertNotNull(runBlocking { timelines.loadWithLastValidDialog("app", user) { greetings } }.currentDialog)
         replication = restarted
     }
@@ -224,10 +241,10 @@ class DynamoReplicationTest {
         val user = newUser()
         val timeline = timelineWithDialog(user)
         runBlocking { UserTimelineDynamoDAO.save(timeline, botDefinition) }
-        replication.replicate()
+        replication.replicateAll()
 
         runBlocking { UserTimelineDynamoDAO.remove("app", user) }
-        replication.replicate()
+        replication.replicateAll()
 
         assertNull(database.getCollection<DialogCol>("dialog").findOneById(timeline.currentDialog!!.id))
         assertTrue(runBlocking { timelines.loadWithLastValidDialog("app", user) { greetings } }.dialogs.isEmpty())
@@ -283,7 +300,7 @@ class DynamoReplicationTest {
         val labelId = newId<I18nLabel>()
         repeat(2) { I18nDynamoDAO.incrementLabelStat(I18nLabelStat(labelId, namespace, Locale.ENGLISH, textChat, null, count = 3)) }
 
-        replication.replicate()
+        replication.replicateAll()
 
         assertEquals(
             "created",
@@ -309,6 +326,110 @@ class DynamoReplicationTest {
             metric.copy(creationDate = metric.creationDate.truncatedTo(ChronoUnit.MILLIS)),
             database.getCollection<ai.tock.bot.admin.indicators.metric.Metric>("metric").findOneById(metric._id),
         )
+    }
+
+    @Test
+    fun `GIVEN items published then deleted by the admin WHEN their records are replicated THEN they are not created again`() {
+        val suffix = UUID.randomUUID().toString().take(8)
+        val namespace = "ns_$suffix"
+        val botId = "bot_$suffix"
+
+        fun story(id: String) =
+            StoryDefinitionConfiguration(
+                storyId = "${id}_$suffix",
+                botId = botId,
+                intent = IntentWithoutNamespace(id),
+                currentType = AnswerConfigurationType.builtin,
+                answers = emptyList(),
+                namespace = namespace,
+            )
+
+        fun label(id: String) = I18nLabel("${namespace}_$id".toId(), namespace, "test", linkedSetOf(I18nLocalizedLabel(Locale.ENGLISH, textChat, id, true)))
+
+        fun feature(name: String) = FeatureState("category", name, true, null, null, null)
+        // deleted in the admin, and the deletion is not published yet: the items are still in the manifest
+        val pendingStory = story("pending")
+        val pendingLabel = label("pending")
+        StoryDefinitionConfigurationDynamoDAO.save(pendingStory)
+        PublicationManifest.add(PublicationManifest.STORY, PublicationManifest.keyOf(pendingStory), emptyMap())
+        I18nDynamoDAO.publish(pendingLabel)
+        PublicationManifest.add(PublicationManifest.LABEL, PublicationManifest.keyOf(pendingLabel), emptyMap())
+        runBlocking { FeatureDynamoDAO.enable(botId, namespace, "category", "pending", null, null) }
+        PublicationManifest.add(PublicationManifest.FEATURE, PublicationManifest.keyOf(botId, namespace, feature("pending")), emptyMap())
+        // the deletion is published: only their records remain in the stream
+        val deletedStory = story("deleted")
+        val deletedLabel = label("deleted")
+        StoryDefinitionConfigurationDynamoDAO.save(deletedStory)
+        StoryDefinitionConfigurationDynamoDAO.delete(deletedStory)
+        I18nDynamoDAO.publish(deletedLabel)
+        I18nDynamoDAO.deleteByNamespaceAndId(namespace, deletedLabel._id)
+        val bot = BotConfiguration("deleted", botId, namespace, "nlp")
+        BotApplicationConfigurationDynamoDAO.save(bot)
+        BotApplicationConfigurationDynamoDAO.delete(bot)
+        // created by the runtime: replicated
+        val builtin = story("builtin")
+        StoryDefinitionConfigurationDynamoDAO.createBuiltInStoriesIfNotExist(listOf(builtin))
+
+        assertTrue(replication.replicateAll() > 0)
+
+        assertEquals(listOf(builtin), stories.getStoryDefinitionsByNamespaceAndBotId(namespace, botId))
+        assertEquals(emptyList(), labels.getLabels(namespace))
+        assertEquals(emptyList(), runBlocking { features.getFeatures(botId, namespace) })
+        assertNull(injector.provide<BotApplicationConfigurationDAO>().getBotConfigurationsByNamespaceAndNameAndBotId(namespace, "deleted", botId))
+    }
+
+    @Test
+    fun `GIVEN the storages of MongoDB and DynamoDB on the classpath of the admin WHEN the dialogs are read THEN the data of their actions comes from MongoDB`() {
+        assertEquals(2, ServiceLoader.load(DialogDataLoader::class.java).count())
+        assertEquals("MongoDialogDataLoader", DialogDataLoader.current::class.simpleName)
+    }
+
+    /** The streams of DynamoDB Local, with [emptyPages] pages without records before the ones of each shard. */
+    private class SparseStreams(
+        private val emptyPages: Int,
+    ) : DynamoDbStreamsClient {
+        override fun serviceName(): String = "dynamodb"
+
+        override fun close() = Unit
+
+        override fun describeStream(request: DescribeStreamRequest): DescribeStreamResponse = DynamoStore.streamsClient.describeStream(request)
+
+        override fun getShardIterator(request: GetShardIteratorRequest): GetShardIteratorResponse {
+            val iterator = DynamoStore.streamsClient.getShardIterator(request).shardIterator()
+            return GetShardIteratorResponse.builder().shardIterator("$emptyPages@$iterator").build()
+        }
+
+        override fun getRecords(request: GetRecordsRequest): GetRecordsResponse {
+            val iterator = request.shardIterator().substringAfter('@')
+            val remaining = request.shardIterator().substringBefore('@', "0").toInt()
+            return if (remaining > 0) {
+                GetRecordsResponse
+                    .builder()
+                    .records(emptyList())
+                    .nextShardIterator("${remaining - 1}@$iterator")
+                    .build()
+            } else {
+                DynamoStore.streamsClient.getRecords(request.toBuilder().shardIterator(iterator).build())
+            }
+        }
+    }
+
+    @Test
+    fun `GIVEN empty pages before the records of a stream WHEN it is polled THEN the polls go on after them, until the records`() {
+        I18nDynamoDAO.publish(I18nLabel("sparse".toId(), "sparse", "test", linkedSetOf()))
+        val checkpoints = database.getCollection<StreamCheckpoint>("sparse_checkpoint")
+
+        fun reader(emptyPages: Int) = DynamoStreamReader(DynamoStore.configTable, checkpoints, maxEmptyPages = 20, streams = { SparseStreams(emptyPages) }) {}
+
+        // skipped by one poll
+        assertTrue(reader(5).poll() > 0)
+        checkpoints.drop()
+
+        // more than a poll reads: the next polls go on from the last page, without any checkpoint
+        val reader = reader(23)
+        assertEquals(0, reader.poll())
+        assertTrue((1..5).sumOf { reader.poll() } > 0)
+        assertEquals(0, reader.poll(), "the records are given once")
     }
 
     @Test
@@ -368,7 +489,7 @@ class DynamoReplicationTest {
         sentences.save(sentence(applicationId, "validée", validated))
         DynamoApplicationRuntimeConfiguration.save(sentence(applicationId, "validée", inbox, intent = "unknown"), null)
 
-        replication.replicate()
+        replication.replicateAll()
 
         val replicated = assertNotNull(inMongo(applicationId, "dans l'inbox"))
         assertEquals(inbox, replicated.status)
@@ -386,7 +507,7 @@ class DynamoReplicationTest {
             ParseRequestLog(applicationId, ParseQuery(listOf("bonjour"), "app", "nlp", QueryContext(Locale.FRENCH)), null, 12),
         )
 
-        replication.replicate()
+        replication.replicateAll()
 
         val logs = getDatabase(ai.tock.nlp.front.storage.mongo.MONGO_DATABASE).getCollection<org.bson.Document>("parse_request_log")
         assertEquals(1, logs.countDocuments(org.bson.Document("applicationId", applicationId.toString())))

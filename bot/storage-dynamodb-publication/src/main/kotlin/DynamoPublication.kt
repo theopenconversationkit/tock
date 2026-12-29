@@ -35,6 +35,7 @@ import ai.tock.storage.dynamodb.DynamoChanges
 import ai.tock.storage.dynamodb.FeatureDynamoDAO
 import ai.tock.storage.dynamodb.I18nDynamoDAO
 import ai.tock.storage.dynamodb.IndicatorDynamoDAO
+import ai.tock.storage.dynamodb.PublicationManifest
 import ai.tock.storage.dynamodb.StoryDefinitionConfigurationDynamoDAO
 import ai.tock.translator.I18nDAO
 import ai.tock.translator.I18nLabel
@@ -75,6 +76,7 @@ class DynamoPublication(
     private val interval: Duration = Duration.ofMinutes(5),
     private val debounce: Duration = Duration.ofSeconds(1),
     sentenceCompleteInterval: Duration = Duration.ofHours(1),
+    private val notify: (Collection<String>) -> Unit = { DynamoChanges.changed(it) },
 ) {
     private val logger = KotlinLogging.logger {}
 
@@ -103,6 +105,9 @@ class DynamoPublication(
     }
 
     private var scheduler: ScheduledExecutorService? = null
+
+    /** The channels of the publications that could not be notified: the next publication notifies them. */
+    private val notNotified = mutableSetOf<String>()
     private val pending = ConcurrentHashMap.newKeySet<Kind>()
     private val scheduled = AtomicBoolean()
 
@@ -144,7 +149,7 @@ class DynamoPublication(
     /** Lets the runtimes reload the kinds that have changed (see [DynamoChanges]). */
     private fun notifyRuntimes(report: Report) {
         // the features are cached for a short time, the indicators and the sentences are read at each use
-        val channels =
+        notNotified +=
             (report.written.keys + report.deleted.keys).mapNotNull { kind ->
                 when (kind) {
                     Kind.APPLICATION -> DynamoChanges.BOT_APPLICATION
@@ -161,10 +166,11 @@ class DynamoPublication(
                 }
             }
         try {
-            DynamoChanges.changed(channels)
+            if (notNotified.isNotEmpty()) notify(notNotified.toSet())
+            notNotified.clear()
         } catch (e: Exception) {
-            // the next publication of these kinds notifies the runtimes
-            logger.error(e) { "the runtimes cannot be notified of the publication of $channels" }
+            // the next publication notifies them, even if it finds no difference: the items are already written
+            logger.error(e) { "the runtimes cannot be notified of the publication of $notNotified: retried at the next publication" }
         }
     }
 
@@ -179,6 +185,7 @@ class DynamoPublication(
         listen("application configurations") { applicationConfigurations.listenChanges { request(Kind.entries.toSet()) } }
         listen("bot configurations") { applicationConfigurations.listenBotChanges { request(Kind.entries.toSet()) } }
         listen("stories") { stories.listenChanges { request(setOf(Kind.STORY)) } }
+        settings.all.forEach { source -> listen("${source.kind} settings") { source.listenChanges { request(setOf(Kind.SETTINGS)) } } }
         listen("labels") { labels.listenI18n { request(setOf(Kind.LABEL)) } }
         if (nlp != null) {
             // a deleted intent or entity changes the sentences without changing their update date
@@ -210,6 +217,9 @@ class DynamoPublication(
     fun stop() {
         scheduler?.shutdownNow()
         scheduler = null
+        // a publication that was waiting for its debounce never runs: a new start must be able to schedule another one
+        pending.clear()
+        scheduled.set(false)
     }
 
     /** Publishes [kinds] after [debounce]: a change in the admin often writes several documents. */
@@ -319,14 +329,12 @@ class DynamoPublication(
 
     private fun BotApplicationConfiguration.sameApplication(other: BotApplicationConfiguration) = namespace == other.namespace && applicationId == other.applicationId && botId == other.botId
 
-    private fun BotConfiguration.key() = "$namespace#$botId#$name"
-
     private fun publishBots(counters: Counters) =
         sync(
             Kind.BOT,
             counters,
-            source = applicationConfigurations.getBotConfigurations().associateBy { it.key() },
-            target = BotApplicationConfigurationDynamoDAO.getBotConfigurations().associateBy { it.key() },
+            source = applicationConfigurations.getBotConfigurations().associateBy { PublicationManifest.keyOf(it) },
+            target = BotApplicationConfigurationDynamoDAO.getBotConfigurations().associateBy { PublicationManifest.keyOf(it) },
             ref = { mapOf("namespace" to it.namespace, "botId" to it.botId, "name" to it.name) },
             write = { BotApplicationConfigurationDynamoDAO.save(it) },
             delete = { _, ref ->
@@ -336,16 +344,14 @@ class DynamoPublication(
             },
         )
 
-    private fun StoryDefinitionConfiguration.key() = "$namespace#$botId#$_id"
-
     private fun publishStories(counters: Counters) {
         val bots = bots(Kind.STORY)
         val target = bots.flatMap { StoryDefinitionConfigurationDynamoDAO.getStoryDefinitionsByNamespaceAndBotId(it.namespace, it.botId) }
         sync(
             Kind.STORY,
             counters,
-            source = bots.flatMap { stories.getStoryDefinitionsByNamespaceAndBotId(it.namespace, it.botId) }.associateBy { it.key() },
-            target = target.associateBy { it.key() },
+            source = bots.flatMap { stories.getStoryDefinitionsByNamespaceAndBotId(it.namespace, it.botId) }.associateBy { PublicationManifest.keyOf(it) },
+            target = target.associateBy { PublicationManifest.keyOf(it) },
             ref = { mapOf("namespace" to it.namespace, "botId" to it.botId, "id" to it._id.toString()) },
             write = { story ->
                 try {
@@ -373,7 +379,7 @@ class DynamoPublication(
         val bot: Bot,
         val state: FeatureState,
     ) {
-        val key: String get() = "${bot.botId},${bot.namespace},${state.category},${state.name}${state.applicationId?.let { "+$it" } ?: ""}"
+        val key: String get() = PublicationManifest.keyOf(bot.botId, bot.namespace, state)
 
         /** The dates of DynamoDB are in UTC: the instants are compared. */
         fun sameAs(other: PublishedFeature): Boolean =
@@ -466,16 +472,14 @@ class DynamoPublication(
         )
     }
 
-    private fun Indicator.key() = "$namespace#$botId#$name"
-
     private fun publishIndicators(counters: Counters) {
         val dao = indicators ?: return
         val bots = bots(Kind.INDICATOR)
         sync(
             Kind.INDICATOR,
             counters,
-            source = bots.flatMap { dao.findAllByBotId(it.namespace, it.botId) }.associateBy { it.key() },
-            target = bots.flatMap { IndicatorDynamoDAO.findAllByBotId(it.namespace, it.botId) }.associateBy { it.key() },
+            source = bots.flatMap { dao.findAllByBotId(it.namespace, it.botId) }.associateBy { PublicationManifest.keyOf(it) },
+            target = bots.flatMap { IndicatorDynamoDAO.findAllByBotId(it.namespace, it.botId) }.associateBy { PublicationManifest.keyOf(it) },
             ref = { mapOf("namespace" to it.namespace, "botId" to it.botId, "name" to it.name) },
             write = { IndicatorDynamoDAO.save(it) },
             delete = { _, ref ->

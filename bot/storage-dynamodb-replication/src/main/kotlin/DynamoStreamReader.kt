@@ -27,6 +27,7 @@ import software.amazon.awssdk.services.dynamodb.model.Record
 import software.amazon.awssdk.services.dynamodb.model.Shard
 import software.amazon.awssdk.services.dynamodb.model.ShardIteratorType
 import software.amazon.awssdk.services.dynamodb.model.TrimmedDataAccessException
+import software.amazon.awssdk.services.dynamodb.streams.DynamoDbStreamsClient
 
 /** The position of the replication in a shard of a DynamoDB stream, stored in MongoDB. */
 data class StreamCheckpoint(
@@ -42,16 +43,25 @@ data class StreamCheckpoint(
  * The position in each shard is stored in [checkpoints] after each batch: a record is given at least once
  * (again if the process stops before the checkpoint), so [handler] must be idempotent. A record that fails is
  * given again at the next poll, at most [maxAttempts] times, then skipped.
+ *
+ * A page without records does not mean that the shard has none left: DynamoDB may return empty pages before the
+ * records that follow a position. The iterator of an open shard is kept between two polls, so that each poll goes on
+ * after the pages already read, and a poll that starts from a checkpoint reads up to [maxEmptyPages] of them.
  */
 internal class DynamoStreamReader(
     private val table: String,
     private val checkpoints: MongoCollection<StreamCheckpoint>,
     private val maxAttempts: Int = 5,
+    private val maxEmptyPages: Int = 20,
+    private val streams: () -> DynamoDbStreamsClient = { DynamoStore.streamsClient },
     private val handler: (Record) -> Unit,
 ) {
     private val logger = KotlinLogging.logger {}
 
     private val failures = mutableMapOf<String, Int>()
+
+    /** The next iterator of the open shards, by shard id: it expires after 15 minutes. */
+    private val iterators = mutableMapOf<String, String>()
 
     private fun streamArn(): String? =
         DynamoStore.client
@@ -64,7 +74,7 @@ internal class DynamoStreamReader(
         var start: String? = null
         do {
             val description =
-                DynamoStore.streamsClient
+                streams()
                     .describeStream(
                         DescribeStreamRequest
                             .builder()
@@ -83,6 +93,7 @@ internal class DynamoStreamReader(
         val streamArn = streamArn() ?: return 0
         val shards = shards(streamArn)
         val ids = shards.map { it.shardId() }.toSet()
+        iterators.keys.retainAll(ids)
 
         fun checkpoint(shardId: String) = checkpoints.findOneById("$streamArn|$shardId")
         var count = 0
@@ -114,8 +125,11 @@ internal class DynamoStreamReader(
     ): Pair<Int, Boolean> {
         if (checkpoint?.finished == true) return 0 to true
         val id = "$streamArn|${shard.shardId()}"
+        // removed until the page is read: after a failure, the shard is read from its checkpoint
+        val kept = iterators.remove(shard.shardId())
+        var emptyPages = if (kept == null) maxEmptyPages else 1
         var iterator =
-            try {
+            kept ?: try {
                 shardIterator(streamArn, shard.shardId(), checkpoint?.sequenceNumber)
             } catch (_: TrimmedDataAccessException) {
                 logger.warn { "the records of $id after ${checkpoint?.sequenceNumber} have expired: they are not replicated" }
@@ -126,8 +140,10 @@ internal class DynamoStreamReader(
         while (iterator != null) {
             val response =
                 try {
-                    DynamoStore.streamsClient.getRecords { it.shardIterator(iterator).limit(1000) }
+                    streams().getRecords { it.shardIterator(iterator).limit(1000) }
                 } catch (_: ExpiredIteratorException) {
+                    return count to false
+                } catch (_: TrimmedDataAccessException) {
                     return count to false
                 }
             for (record in response.records()) {
@@ -150,8 +166,11 @@ internal class DynamoStreamReader(
             }
             iterator = response.nextShardIterator()
             if (response.records().isEmpty()) {
-                // an open shard has no more records for now
-                if (iterator != null) break
+                // an open shard may have no more records for now: the next poll goes on from here
+                if (iterator != null && --emptyPages <= 0) {
+                    iterators[shard.shardId()] = iterator
+                    break
+                }
             } else {
                 saveCheckpoint(id, sequenceNumber, false)
             }
@@ -168,7 +187,7 @@ internal class DynamoStreamReader(
         shardId: String,
         sequenceNumber: String?,
     ): String? =
-        DynamoStore.streamsClient
+        streams()
             .getShardIterator {
                 it.streamArn(streamArn).shardId(shardId)
                 if (sequenceNumber == null) {

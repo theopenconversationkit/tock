@@ -47,8 +47,10 @@ import ai.tock.nlp.front.shared.monitoring.ParseRequestLog
 import ai.tock.nlp.front.storage.dynamodb.ClassifiedSentenceDynamoDAO
 import ai.tock.storage.dynamodb.DOC
 import ai.tock.storage.dynamodb.DocumentCodec
+import ai.tock.storage.dynamodb.DynamoStore
 import ai.tock.storage.dynamodb.FeatureDynamoDAO
 import ai.tock.storage.dynamodb.PK
+import ai.tock.storage.dynamodb.PublicationManifest
 import ai.tock.storage.dynamodb.SK
 import ai.tock.storage.dynamodb.UserTimelineDynamoDAO
 import ai.tock.translator.I18nDAO
@@ -94,7 +96,8 @@ internal data class DialogTextDocument(
  *   MongoDB storage;
  * - the configuration created by the runtime (built-in stories, registered features, created labels, bot
  *   configurations created at the installation) is added through the admin DAOs, only if the admin does not have
- *   it: what the admin publishes comes back through the stream and is ignored;
+ *   it: what the admin publishes comes back through the stream and is ignored, even if the admin has deleted it
+ *   since (see [isCreatedByRuntime]);
  * - the metrics are stored as they are, for the analytics of the Studio;
  * - the label statistics are increments: the difference between the new and the old counter is added.
  *
@@ -252,6 +255,21 @@ internal class MongoReplication(
         nlpStatsCol.deleteMany(NlpStatsCol::_id / NlpStatsColId::dialogId eq id)
     }
 
+    /**
+     * True if the item [pk] / [sk] of the configuration table was created by the runtime, and still exists.
+     *
+     * The items published by the admin go through the same stream: when the admin has deleted one of them before its
+     * record is read, it must not be created again. Until the deletion is published, the item is in the manifest of
+     * the publication; then it is neither in the manifest nor in the table. The manifest is read first: the
+     * publication removes the item before its manifest entry.
+     */
+    private fun isCreatedByRuntime(
+        pk: String,
+        sk: String,
+        kind: String,
+        key: String,
+    ): Boolean = !PublicationManifest.isPublished(kind, key) && DynamoStore.getItem(DynamoStore.configTable, pk, sk) != null
+
     fun applyConfiguration(record: Record) {
         if (record.eventName() == OperationType.REMOVE) return
         val image = record.dynamodb().newImage() ?: return
@@ -261,14 +279,14 @@ internal class MongoReplication(
         when {
             pk.startsWith("I18N#") && sk == "L" -> {
                 val label = image.document<I18nLabel>()
-                if (labels.getLabelById(label._id) == null) {
+                if (labels.getLabelById(label._id) == null && isCreatedByRuntime(pk, sk, PublicationManifest.LABEL, PublicationManifest.keyOf(label))) {
                     labels.save(label)
                 }
             }
 
             pk.startsWith("STORY#") && sk.startsWith("S#") -> {
                 val story = image.document<StoryDefinitionConfiguration>()
-                if (stories.getStoryDefinitionById(story._id) == null) {
+                if (stories.getStoryDefinitionById(story._id) == null && isCreatedByRuntime(pk, sk, PublicationManifest.STORY, PublicationManifest.keyOf(story))) {
                     // inserted only if the admin has no story with this id or this intent
                     stories.createBuiltInStoriesIfNotExist(listOf(story))
                 }
@@ -278,7 +296,9 @@ internal class MongoReplication(
                 val (botId, namespace, state) = FeatureDynamoDAO.featureOf(image)
                 runBlocking {
                     val existing = features.getFeatures(botId, namespace)
-                    if (existing.none { it.category == state.category && it.name == state.name && it.applicationId == state.applicationId }) {
+                    if (existing.none { it.category == state.category && it.name == state.name && it.applicationId == state.applicationId } &&
+                        isCreatedByRuntime(pk, sk, PublicationManifest.FEATURE, PublicationManifest.keyOf(botId, namespace, state))
+                    ) {
                         features.addFeature(botId, namespace, state.enabled, state.category, state.name, state.startDate, state.endDate, state.applicationId, state.graduation)
                     }
                 }
@@ -286,7 +306,9 @@ internal class MongoReplication(
 
             pk.startsWith("IND#") && indicators != null -> {
                 val indicator = image.document<Indicator>()
-                if (indicators.findByNameAndBotId(indicator.name, indicator.namespace, indicator.botId) == null) {
+                if (indicators.findByNameAndBotId(indicator.name, indicator.namespace, indicator.botId) == null &&
+                    isCreatedByRuntime(pk, sk, PublicationManifest.INDICATOR, PublicationManifest.keyOf(indicator))
+                ) {
                     indicators.save(indicator)
                 }
             }
@@ -294,7 +316,8 @@ internal class MongoReplication(
             pk == "BAC" -> {
                 val conf = image.document<BotApplicationConfiguration>()
                 if (applications.getConfigurationById(conf._id) == null &&
-                    applications.getConfigurationByApplicationIdAndBotId(conf.namespace, conf.applicationId, conf.botId) == null
+                    applications.getConfigurationByApplicationIdAndBotId(conf.namespace, conf.applicationId, conf.botId) == null &&
+                    isCreatedByRuntime(pk, sk, PublicationManifest.APPLICATION, PublicationManifest.keyOf(conf))
                 ) {
                     applications.save(conf)
                 }
@@ -302,7 +325,9 @@ internal class MongoReplication(
 
             pk == "BOT" -> {
                 val conf = image.document<BotConfiguration>()
-                if (applications.getBotConfigurationsByNamespaceAndNameAndBotId(conf.namespace, conf.name, conf.botId) == null) {
+                if (applications.getBotConfigurationsByNamespaceAndNameAndBotId(conf.namespace, conf.name, conf.botId) == null &&
+                    isCreatedByRuntime(pk, sk, PublicationManifest.BOT, PublicationManifest.keyOf(conf))
+                ) {
                     applications.save(conf)
                 }
             }

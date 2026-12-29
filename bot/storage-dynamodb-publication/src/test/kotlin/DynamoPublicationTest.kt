@@ -22,6 +22,7 @@ import ai.tock.bot.admin.answer.SimpleAnswerConfiguration
 import ai.tock.bot.admin.bot.BotApplicationConfiguration
 import ai.tock.bot.admin.bot.BotApplicationConfigurationDAO
 import ai.tock.bot.admin.bot.BotConfiguration
+import ai.tock.bot.admin.indicators.Indicator
 import ai.tock.bot.admin.story.StoryDefinitionConfiguration
 import ai.tock.bot.admin.story.StoryDefinitionConfigurationDAO
 import ai.tock.bot.connector.ConnectorType
@@ -52,7 +53,9 @@ import ai.tock.storage.dynamodb.DynamoChanges
 import ai.tock.storage.dynamodb.DynamoStore
 import ai.tock.storage.dynamodb.FeatureDynamoDAO
 import ai.tock.storage.dynamodb.I18nDynamoDAO
+import ai.tock.storage.dynamodb.IndicatorDynamoDAO
 import ai.tock.storage.dynamodb.PK
+import ai.tock.storage.dynamodb.PublicationManifest
 import ai.tock.storage.dynamodb.SK
 import ai.tock.storage.dynamodb.StoryDefinitionConfigurationDynamoDAO
 import ai.tock.translator.I18nDAO
@@ -367,6 +370,68 @@ class DynamoPublicationTest {
     }
 
     @Test
+    fun `GIVEN runtimes that cannot be notified of a publication WHEN the next one finds no change THEN they are notified`() {
+        givenAnAdmin()
+        publication.publishAll()
+        val notified = CopyOnWriteArrayList<Collection<String>>()
+        var available = false
+        val publication =
+            DynamoPublication(applicationDAO, storyDAO, featureDAO, i18nDAO, notify = {
+                check(available) { "throttled" }
+                notified += it
+            })
+        stories.replaceAll { if (it.storyId == "greetings") it.copy(name = "renamed") else it }
+        assertEquals(1, publication.publishAll().written[DynamoPublication.Kind.STORY])
+        assertEquals(emptyList(), notified)
+
+        available = true
+        assertTrue(publication.publishAll().isEmpty)
+        assertEquals(listOf<Collection<String>>(setOf(DynamoChanges.STORY)), notified)
+
+        publication.publishAll()
+        assertEquals(1, notified.size, "notified once")
+    }
+
+    @Test
+    fun `GIVEN a started publication WHEN the settings of a bot change in the admin THEN they are published at once`() {
+        givenAnAdmin()
+        val settingsListeners = CopyOnWriteArrayList<() -> Unit>()
+        every { businessRulesDAO.listenChanges(any()) } answers { settingsListeners += firstArg<() -> Unit>() }
+        val dao = ai.tock.storage.dynamodb.BotBusinessRulesConfigurationDynamoDAO
+        val indicator = Indicator(name = "satisfaction", label = "Satisfaction", namespace = "app", botId = "bot", values = emptySet())
+        indicators += indicator
+        publication.start()
+        // the indicators are published after the settings: the first publication does not see the change
+        waitUntil { IndicatorDynamoDAO.findByNameAndBotId("satisfaction", "app", "bot") == indicator }
+
+        val rules =
+            ai.tock.bot.admin.bot.businessrules
+                .BotBusinessRulesConfiguration(org.litote.kmongo.newId(), "app", "bot", coveredTopics = listOf("trains"))
+        businessRules += rules
+        // the next periodic publication is in one hour
+        settingsListeners.single()()
+
+        waitUntil { dao.findByNamespaceAndBotId("app", "bot") == rules }
+    }
+
+    @Test
+    fun `GIVEN a published admin WHEN the manifest is read THEN it has the items of the admin, and not the ones of the runtime`() {
+        givenAnAdmin()
+        publication.publishAll()
+        val builtin = story("builtin")
+        StoryDefinitionConfigurationDynamoDAO.createBuiltInStoriesIfNotExist(listOf(builtin))
+
+        with(PublicationManifest) {
+            assertTrue(isPublished(APPLICATION, keyOf(applications.single())))
+            assertTrue(isPublished(BOT, keyOf(bots.single())))
+            assertTrue(stories.all { isPublished(STORY, keyOf(it)) })
+            assertTrue(features.all { (botId, state) -> isPublished(FEATURE, keyOf(botId, "app", state)) })
+            assertTrue(isPublished(LABEL, keyOf(labels.single())))
+            assertFalse(isPublished(STORY, keyOf(builtin)))
+        }
+    }
+
+    @Test
     fun `GIVEN items of the runtime with the unique keys of items of the admin WHEN the admin is published THEN the items of the admin replace them`() {
         // installed by the serverless runtime before the publication: other ids, same intent and same application
         StoryDefinitionConfigurationDynamoDAO.createBuiltInStoriesIfNotExist(listOf(story("greetings")))
@@ -388,6 +453,24 @@ class DynamoPublicationTest {
         stories += story("third")
         listeners.forEach { it() }
         waitUntil { runtimeStories().size == 3 }
+    }
+
+    @Test
+    fun `GIVEN a publication stopped before a requested change is published WHEN it starts again THEN it publishes the next changes`() {
+        givenAnAdmin()
+        publication.start()
+        waitUntil { runtimeStories().size == 2 }
+        listeners.forEach { it() }
+        publication.stop()
+
+        listeners.clear()
+        publication.start()
+        stories += story("third")
+        listeners.forEach { it() }
+        waitUntil { runtimeStories().size == 3 }
+        stories += story("fourth")
+        listeners.forEach { it() }
+        waitUntil { runtimeStories().size == 4 }
     }
 
     @Test

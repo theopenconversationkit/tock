@@ -14,11 +14,15 @@
  * limitations under the License.
  */
 
-package ai.tock.storage.dynamodb.publication
+package ai.tock.storage.dynamodb
 
-import ai.tock.storage.dynamodb.DynamoStore
-import ai.tock.storage.dynamodb.PK
-import ai.tock.storage.dynamodb.SK
+import ai.tock.bot.admin.bot.BotApplicationConfiguration
+import ai.tock.bot.admin.bot.BotConfiguration
+import ai.tock.bot.admin.indicators.Indicator
+import ai.tock.bot.admin.story.StoryDefinitionConfiguration
+import ai.tock.bot.engine.feature.FeatureState
+import ai.tock.shared.InternalTockApi
+import ai.tock.translator.I18nLabel
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue
 import software.amazon.awssdk.services.dynamodb.model.QueryRequest
 
@@ -28,8 +32,34 @@ import software.amazon.awssdk.services.dynamodb.model.QueryRequest
  * Only these keys are deleted from DynamoDB when they disappear from MongoDB: the runtime also writes in DynamoDB
  * (the configurations created at the installation of a bot, the built-in stories, the registered features, the
  * created labels), and these writes must not be deleted because MongoDB does not know them yet.
+ *
+ * The replication to MongoDB reads it too: an item that comes from the admin is never created again there.
  */
-internal object PublicationManifest {
+@InternalTockApi
+object PublicationManifest {
+    const val APPLICATION = "APPLICATION"
+    const val BOT = "BOT"
+    const val STORY = "STORY"
+    const val FEATURE = "FEATURE"
+    const val LABEL = "LABEL"
+    const val INDICATOR = "INDICATOR"
+
+    fun keyOf(configuration: BotApplicationConfiguration): String = configuration._id.toString()
+
+    fun keyOf(configuration: BotConfiguration): String = with(configuration) { "$namespace#$botId#$name" }
+
+    fun keyOf(story: StoryDefinitionConfiguration): String = with(story) { "$namespace#$botId#$_id" }
+
+    fun keyOf(label: I18nLabel): String = label._id.toString()
+
+    fun keyOf(indicator: Indicator): String = with(indicator) { "$namespace#$botId#$name" }
+
+    fun keyOf(
+        botId: String,
+        namespace: String,
+        feature: FeatureState,
+    ): String = "$botId,$namespace,${feature.category},${feature.name}${feature.applicationId?.let { "+$it" } ?: ""}"
+
     private const val PARTITION = "PUB"
     private const val REF = "ref"
 
@@ -57,6 +87,12 @@ internal object PublicationManifest {
             item.getValue(SK).s().removePrefix("$kind#") to (item[REF]?.m()?.mapValues { it.value.s() } ?: emptyMap())
         }
     }
+
+    /** True if the admin has published the item [key] of [kind], and has not deleted it since. */
+    fun isPublished(
+        kind: String,
+        key: String,
+    ): Boolean = DynamoStore.getItem(DynamoStore.configTable, PARTITION, "$kind#$key") != null
 
     fun add(
         kind: String,
