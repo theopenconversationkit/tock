@@ -86,6 +86,7 @@ import java.util.Locale
 import java.util.ServiceLoader
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -675,5 +676,38 @@ class DynamoPublicationTest {
         listeners.forEach { it() }
         waitUntil { exact("supprimée") == null }
         assertNotNull(exact("salut"))
+    }
+
+    @Test
+    fun `GIVEN a requested complete publication that fails WHEN the sentences are published again THEN it is complete`() {
+        nlpApplications += nlpApplication
+        sentences += sentence("bonjour", updateDate = Instant.now().minusSeconds(3600))
+        var available = true
+        val sources =
+            NlpSources(
+                applications = nlpSources.applications,
+                intents = nlpSources.intents,
+                entityTypes = nlpSources.entityTypes,
+                sentences =
+                    mockk {
+                        every { getSentences(any(), any(), any()) } answers {
+                            check(available) { "throttled" }
+                            sentences.filter { it.status == thirdArg() }
+                        }
+                        every { search(any()) } answers { nlpSources.sentences.search(firstArg()) }
+                    },
+            )
+        val publication = SentencePublication(sources, Duration.ofHours(1))
+        publication.publish()
+
+        // the intent is deleted: its sentences are switched without a new update date
+        sentences.replaceAll { it.copy(classification = Classification("goodbye".toId(), emptyList())) }
+        publication.requestComplete()
+        available = false
+        assertFailsWith<IllegalStateException> { publication.publish() }
+
+        available = true
+        assertEquals(1, publication.publish().written)
+        assertEquals("goodbye", exact("bonjour")?.classification?.intentId?.toString())
     }
 }

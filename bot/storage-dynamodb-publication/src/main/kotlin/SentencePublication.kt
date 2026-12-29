@@ -108,7 +108,14 @@ internal class SentencePublication(
         val since = lastPublication
         val complete = completeRequested || since == null || lastComplete?.let { Duration.between(it, start) >= completeInterval } != false
         completeRequested = false
-        val result = if (complete) publishAll(fingerprints) else publishModified(fingerprints, since.minus(margin))
+        val result =
+            try {
+                if (complete) publishAll(fingerprints) else publishModified(fingerprints, since.minus(margin))
+            } catch (e: Exception) {
+                // an incremental publication would not find what the complete one had to publish
+                if (complete) completeRequested = true
+                throw e
+            }
         lastPublication = start
         if (complete) lastComplete = start
         return result
