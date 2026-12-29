@@ -480,11 +480,13 @@ object BotRepository {
         synchronizeBotConfigurations(startup)
     }
 
+    /** The configurations that the last check could not install. */
+    private var failedConfigurationIds: Set<Id<BotApplicationConfiguration>> = emptySet()
+
     /** Returns the configurations that could not be installed. */
     @Synchronized
     private fun synchronizeBotConfigurations(startup: Boolean): List<BotApplicationConfiguration> {
         val failed = mutableListOf<BotApplicationConfiguration>()
-        val failedProviders = mutableSetOf<BotProvider>()
         logger.debug { "check configurations" }
         // the application definition cache
         val botConfigurationsCache = mutableSetOf<BotConfiguration>()
@@ -516,6 +518,7 @@ object BotRepository {
             if (provider != null &&
                 (
                     provider.configurationUpdated ||
+                        c._id in failedConfigurationIds ||
                         existingConfsByPath[c.path]?.takeIf { c.equalsWithoutId(it) } == null
                 )
             ) {
@@ -543,7 +546,6 @@ object BotRepository {
                     } catch (e: Throwable) {
                         logger.error(e)
                         failed += c
-                        failedProviders += provider
                     }
                 } else {
                     logger.trace { "not valid namespace for bot ${c.botId} - installation skipped" }
@@ -558,8 +560,9 @@ object BotRepository {
             }
         }
 
-        // updates of the bot providers are now ok, except the failed ones
-        botProviders.values.forEach { it.configurationUpdated = it in failedProviders && it.configurationUpdated }
+        // updates of all bot providers are now ok, except the failed configurations: only these ones are installed again
+        botProviders.values.forEach { it.configurationUpdated = false }
+        failedConfigurationIds = failed.map { it._id }.toSet()
 
         if (!startup) {
             // register new confs
@@ -622,24 +625,38 @@ object BotRepository {
         }
         val bot = Bot(botDefinition, conf, supportedLocales)
         return botConfigurationDAO
-            .save(conf)
+            .saveInstalled(conf)
             .apply {
                 val controller = TockConnectorController.register(connector, bot, server, conf)
-                // install connector services
-                connectorServices.forEach { connectorService ->
-                    connectorService.install(controller, conf)
+                try {
+                    install(controller, bot, conf)
+                } catch (e: Throwable) {
+                    // otherwise its routes would still receive the messages after a new installation
+                    runCatching { removeBot(controller) }.onFailure { e.addSuppressed(it) }
+                    throw e
                 }
-                // monitor bot
-                storyConfigurationMonitor.monitor(bot)
-                BotRAGConfigurationMonitor.monitor(bot)
-                BotObservabilityConfigurationMonitor.monitor(bot)
-                BotVectorStoreConfigurationMonitor.monitor(bot)
-                BotDocumentCompressorConfigurationMonitor.monitor(bot)
-                BotBusinessRulesConfigurationMonitor.monitor(bot)
                 // register connector controller map
                 connectorControllerMap[this] = controller
                 applicationIdBotApplicationConfigurationMap[toKey()] = this
             }
+    }
+
+    private fun install(
+        controller: TockConnectorController,
+        bot: Bot,
+        conf: BotApplicationConfiguration,
+    ) {
+        // install connector services
+        connectorServices.forEach { connectorService ->
+            connectorService.install(controller, conf)
+        }
+        // monitor bot
+        storyConfigurationMonitor.monitor(bot)
+        BotRAGConfigurationMonitor.monitor(bot)
+        BotObservabilityConfigurationMonitor.monitor(bot)
+        BotVectorStoreConfigurationMonitor.monitor(bot)
+        BotDocumentCompressorConfigurationMonitor.monitor(bot)
+        BotBusinessRulesConfigurationMonitor.monitor(bot)
     }
 
     private fun removeBot(conf: BotApplicationConfiguration) {

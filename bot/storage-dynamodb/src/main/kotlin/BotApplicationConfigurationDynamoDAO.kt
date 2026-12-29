@@ -64,6 +64,9 @@ object BotApplicationConfigurationDynamoDAO : BotApplicationConfigurationRuntime
             conf.path?.let { "path#$it" },
         )
 
+    /** The configurations are those of the admin: writing one back could undo what the admin has published since. */
+    override fun saveInstalled(conf: BotApplicationConfiguration): BotApplicationConfiguration = conf
+
     override fun save(conf: BotApplicationConfiguration): BotApplicationConfiguration {
         val id = conf._id.toString()
         val old = getConfigurationById(conf._id)

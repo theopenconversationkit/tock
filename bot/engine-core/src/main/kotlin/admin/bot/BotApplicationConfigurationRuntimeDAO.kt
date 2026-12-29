@@ -32,6 +32,12 @@ interface BotApplicationConfigurationRuntimeDAO {
 
     fun save(conf: BotApplicationConfiguration): BotApplicationConfiguration
 
+    /**
+     * Called when a bot is installed with [conf], as [getConfigurations] has returned it. It is saved by default; a storage
+     * where the admin publishes the configurations does not write it: it may have been modified or deleted since it was read.
+     */
+    fun saveInstalled(conf: BotApplicationConfiguration): BotApplicationConfiguration = save(conf)
+
     fun getConfigurations(): List<BotApplicationConfiguration>
 
     fun listenBotChanges(listener: () -> Unit)

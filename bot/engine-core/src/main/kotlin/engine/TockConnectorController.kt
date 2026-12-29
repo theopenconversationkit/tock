@@ -118,7 +118,13 @@ internal class TockConnectorController(
             TockConnectorController(bot, connector, server, bot.botDefinition, ConnectorConfiguration(configuration))
                 .apply {
                     logger.info { "Register connector $connector for bot $bot" }
-                    connector.register(this)
+                    try {
+                        connector.register(this)
+                    } catch (e: Throwable) {
+                        // the services registered before the failure
+                        unregisterServices()
+                        throw e
+                    }
                 }
 
         internal fun unregister(controller: TockConnectorController) {
