@@ -18,6 +18,7 @@ package ai.tock.aws.s3
 
 import ai.tock.shared.booleanProperty
 import ai.tock.shared.propertyOrNull
+import mu.KotlinLogging
 import software.amazon.awssdk.core.ResponseInputStream
 import software.amazon.awssdk.core.checksums.RequestChecksumCalculation
 import software.amazon.awssdk.core.checksums.ResponseChecksumValidation
@@ -189,6 +190,25 @@ class S3Bucket(
         try {
             call()
         } catch (e: S3Exception) {
-            if (e.statusCode() == 404) null else throw e
+            when {
+                e.statusCode() == 404 -> {
+                    null
+                }
+
+                // the answer of S3 for a missing object when the role may not list the bucket (a HEAD has no error code)
+                e.statusCode() == 403 && e.awsErrorDetails()?.errorCode() in ACCESS_DENIED -> {
+                    logger.warn { "access denied to an object of the bucket $bucket, considered as missing: check the s3:GetObject and s3:ListBucket permissions" }
+                    null
+                }
+
+                else -> {
+                    throw e
+                }
+            }
         }
+
+    private companion object {
+        val logger = KotlinLogging.logger {}
+        val ACCESS_DENIED = setOf(null, "", "403", "AccessDenied", "Forbidden")
+    }
 }

@@ -29,8 +29,10 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.PutObjectRequest
+import software.amazon.awssdk.services.s3.model.S3Exception
 import java.io.InputStream
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -264,6 +266,40 @@ internal class S3NlpEngineModelDAOTest {
             .build()
             .key()
             .startsWith("test/models/intent/")
+
+    /** A HEAD has no error [code]. */
+    private fun forbidden(code: String?): Throwable =
+        S3Exception
+            .builder()
+            .statusCode(403)
+            .message("Forbidden")
+            .awsErrorDetails(code?.let { AwsErrorDetails.builder().errorCode(it).build() })
+            .build()
+
+    @Test
+    fun `GIVEN a role that may not list the bucket WHEN S3 answers 403 for a missing object THEN it is missing, and a first model is saved`() {
+        val withoutListBucket =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(S3Client::class.java)) { _, method, args ->
+                try {
+                    method.invoke(S3TestServer.client, *args.orEmpty())
+                } catch (e: InvocationTargetException) {
+                    val error = e.targetException
+                    throw if (error is S3Exception && error.statusCode() == 404) forbidden(null) else error
+                }
+            } as S3Client
+        val dao = S3NlpEngineModelDAO(S3Bucket(S3TestServer.BUCKET, "test/models", withoutListBucket), Duration.ofSeconds(42), { configurationDAO }, { _, _ -> })
+
+        assertNull(dao.getIntentModelInputStream(intentKey))
+        dao.saveIntentModel(intentKey, "first".byteInputStream())
+        assertEquals("first", dao.getIntentModelInputStream(intentKey)?.inputStream?.text())
+
+        // another refusal is not a missing object
+        val expired =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(S3Client::class.java)) { _, _, _ ->
+                throw forbidden("InvalidAccessKeyId")
+            } as S3Client
+        assertFailsWith<S3Exception> { S3Bucket(S3TestServer.BUCKET, "test/models", expired).getBytes("x") }
+    }
 
     @Test
     fun `GIVEN a process frozen between its requests WHEN a model changes THEN the next request start notifies the listeners`() {
