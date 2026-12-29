@@ -363,7 +363,7 @@ The models must be stored by every component that reads or writes them (`bot_adm
 | `tock_bot_files_s3_prefix` | `tock/files/` | Prefix of their keys |
 | `tock_bot_files_s3_public_base_url` | | Public URL of the files (a CDN...), given to the connectors instead of the URL of the bot |
 | `tock_bot_files_s3_presigned_url_minutes` | `60` | Validity of the presigned URLs the bot redirects the downloads to |
-| `tock_bot_files_s3_copy_from_cache` | `true` | Copies to S3, when it is read, a file still stored in MongoDB |
+| `tock_bot_files_s3_copy_from_cache` | `true` | Copies to S3, when it is read or its URL is given, a file still stored in MongoDB |
 | `tock_nlp_model_storage` | | `s3` to store the NLP models in S3 |
 | `tock_nlp_model_s3_bucket` | | Bucket of the models (required) |
 | `tock_nlp_model_s3_prefix` | `tock/models/` | Prefix of their keys |

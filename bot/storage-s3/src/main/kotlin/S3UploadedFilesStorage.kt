@@ -21,6 +21,7 @@ import ai.tock.bot.engine.config.UploadedFilesService
 import ai.tock.bot.engine.config.UploadedFilesStorage
 import mu.KotlinLogging
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Stores the uploaded files in an S3 bucket, at `<prefix><file id>`.
@@ -39,6 +40,9 @@ internal class S3UploadedFilesStorage(
 
     private val publicBaseUrl: String? = publicBaseUrl?.trim()?.takeUnless { it.isEmpty() }?.trimEnd('/')
 
+    /** The files known to be in S3: the connectors download them without the bot, which cannot copy them then. */
+    private val stored: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     override fun save(
         fileId: String,
         contentType: String,
@@ -49,7 +53,18 @@ internal class S3UploadedFilesStorage(
 
     override fun load(fileId: String): ByteArray? = bucket.getBytes(fileId) ?: migrate(fileId)
 
-    override fun publicUrl(fileId: String): String? = publicBaseUrl?.let { "$it/$fileId" }
+    /** The public url of the file, copied before from the previous storage if needed. */
+    override fun publicUrl(fileId: String): String? =
+        publicBaseUrl?.let { baseUrl ->
+            if (previousStorage != null && fileId !in stored) {
+                try {
+                    if (bucket.head(fileId) != null || migrate(fileId) != null) stored += fileId
+                } catch (e: Exception) {
+                    logger.error(e) { "unable to check that the uploaded file $fileId is in S3" }
+                }
+            }
+            "$baseUrl/$fileId"
+        }
 
     override fun redirectUrl(fileId: String): String? =
         presignedUrlDuration?.let { duration ->

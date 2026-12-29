@@ -120,6 +120,18 @@ internal class S3UploadedFilesStorageTest {
     }
 
     @Test
+    fun `a file of the previous storage is copied to S3 before its public url is given`() {
+        val fileId = fileId()
+        every { previousStorage.load(fileId) } returns bytes
+        val withPublicUrl = S3UploadedFilesStorage(bucket, "https://cdn.example.com/files", null, previousStorage)
+
+        repeat(2) { assertEquals("https://cdn.example.com/files/$fileId", withPublicUrl.publicUrl(fileId)) }
+
+        assertContentEquals(bytes, bucket.getBytes(fileId))
+        verify(exactly = 1) { previousStorage.load(fileId) }
+    }
+
+    @Test
     fun `UploadedFilesService stores the files in the injected storage`() {
         tockInternalInjector = KodeinInjector()
         tockInternalInjector.inject(

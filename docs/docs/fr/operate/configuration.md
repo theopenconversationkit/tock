@@ -364,7 +364,7 @@ Les fichiers uploadés et les modèles NLP peuvent être stockés dans AWS S3 ou
 | `tock_bot_files_s3_prefix` | `tock/files/` | Préfixe de leurs clés |
 | `tock_bot_files_s3_public_base_url` | | URL publique des fichiers (un CDN...), donnée aux connecteurs à la place de l'URL du bot |
 | `tock_bot_files_s3_presigned_url_minutes` | `60` | Validité des URL présignées vers lesquelles le bot redirige les téléchargements |
-| `tock_bot_files_s3_copy_from_cache` | `true` | Recopie dans S3, à sa lecture, un fichier encore stocké dans MongoDB |
+| `tock_bot_files_s3_copy_from_cache` | `true` | Recopie dans S3, à sa lecture ou quand son URL est donnée, un fichier encore stocké dans MongoDB |
 | `tock_nlp_model_storage` | | `s3` pour stocker les modèles NLP dans S3 |
 | `tock_nlp_model_s3_bucket` | | Bucket des modèles (obligatoire) |
 | `tock_nlp_model_s3_prefix` | `tock/models/` | Préfixe de leurs clés |
