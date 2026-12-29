@@ -383,7 +383,7 @@ Voir [Serverless](serverless.md).
 | `tock_serverless_tasks_token` | | `X-Auth-Token` de la route des tâches. La route est désactivée s'il est absent |
 | `tock_serverless_queue_path` | `/_queue` | Chemin des consommateurs de file (`<chemin>/sqs`, `<chemin>/pubsub`) |
 | `tock_serverless_pubsub_endpoint` | `https://pubsub.googleapis.com` | Point d'accès de l'API Pub/Sub |
-| `tock_dynamodb_region` | `eu-west-3` | Région des tables DynamoDB |
+| `tock_dynamodb_region` | celle d'AWS par défaut, sinon `eu-west-3` | Région des tables DynamoDB. L'admin et le runtime doivent utiliser la même |
 | `tock_dynamodb_endpoint` | | Point d'accès de DynamoDB (DynamoDB Local...) |
 | `tock_dynamodb_table_prefix` | `tock_` | Préfixe des tables (`config`, `runtime`, `nlp_sentence`) |
 | `tock_dynamodb_create_tables` | `true` | Crée les tables absentes au démarrage |

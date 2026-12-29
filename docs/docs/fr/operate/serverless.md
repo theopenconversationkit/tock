@@ -141,6 +141,18 @@ class MyBotApplication : ServerlessApplication {
 
 Elle est installée à l'initialisation de la fonction : avant l'instantané, avec SnapStart.
 
+### Droits AWS
+
+| Ressource | Actions | Utilisées par |
+|-----------|---------|---------------|
+| Tables et leurs index (`table/tock_*`, `table/tock_*/index/*`) | `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `BatchWriteItem`, `Query` | Le runtime et l'admin |
+| Tables | `dynamodb:CreateTable`, `DescribeTable`, `UpdateTable`, `DescribeTimeToLive`, `UpdateTimeToLive` | Le process qui crée les tables : l'admin suffit. Sans eux, un runtime journalise un avertissement ; `tock_dynamodb_create_tables=false` l'évite |
+| Tables | `dynamodb:Scan`, `DescribeTable` | L'admin (publication des phrases, streams) |
+| Streams (`table/tock_*/stream/*`) | `dynamodb:DescribeStream`, `GetShardIterator`, `GetRecords` | L'admin |
+| Objets du bucket | `s3:GetObject`, et `s3:PutObject`, `s3:DeleteObject` pour écrire les modèles et les fichiers uploadés | Le runtime, l'admin et le build worker |
+| Bucket | `s3:ListBucket`, sans condition sur le préfixe : sinon S3 répond 403 au lieu de 404 pour un objet absent | Les mêmes |
+| File | `sqs:SendMessage`, et `sqs:ReceiveMessage`, `DeleteMessage`, `GetQueueAttributes` pour le déclencheur de la fonction | Le runtime |
+
 ## L'admin
 
 Ajoutez `tock-bot-storage-dynamodb-publication` et `tock-bot-storage-dynamodb-replication` au classpath de

@@ -23,12 +23,16 @@ import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient
 import software.amazon.awssdk.services.dynamodb.model.BillingMode
 import software.amazon.awssdk.services.dynamodb.model.DescribeTableResponse
+import software.amazon.awssdk.services.dynamodb.model.DynamoDbException
+import software.amazon.awssdk.services.dynamodb.model.ResourceInUseException
 import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException
+import software.amazon.awssdk.services.dynamodb.model.StreamViewType
 import software.amazon.awssdk.services.dynamodb.model.TableStatus
 import software.amazon.awssdk.services.dynamodb.model.TimeToLiveStatus
 import java.lang.reflect.InvocationTargetException
@@ -37,6 +41,7 @@ import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TableCapacityTest {
@@ -150,6 +155,57 @@ class TableCapacityTest {
             assertEquals(TimeToLiveStatus.ENABLED, description.timeToLiveStatus())
             assertEquals(TTL, description.attributeName())
         }
+    }
+
+    private fun failure(code: String): Throwable =
+        DynamoDbException
+            .builder()
+            .awsErrorDetails(AwsErrorDetails.builder().errorCode(code).build())
+            .message(code)
+            .build()
+
+    @Test
+    fun `GIVEN a runtime without the permissions on the tables WHEN it starts THEN it uses the existing ones`() {
+        DynamoStore.createTables(intercepted { if (it == "createTable") throw failure("AccessDeniedException") }, "denied_", TableCapacity.fromProperties())
+        DynamoStore.createTables(client, "denied_", TableCapacity.fromProperties())
+        DynamoStore.createTables(intercepted { if (it == "describeTable") throw failure("AccessDeniedException") }, "denied_", TableCapacity.fromProperties())
+
+        // the other errors are not hidden
+        assertFailsWith<DynamoDbException> { DynamoStore.createTables(intercepted { throw failure("InternalServerError") }, "denied_", TableCapacity.fromProperties()) }
+    }
+
+    @Test
+    fun `GIVEN tables without stream WHEN several processes enable it THEN all of them start`() {
+        DynamoStore.createTables(client, "stream_", TableCapacity.fromProperties())
+        val tables = listOf("stream_config", "stream_runtime", "stream_nlp_sentence")
+        tables.forEach { table -> client.updateTable { it.tableName(table).streamSpecification { stream -> stream.streamEnabled(false) } } }
+        var updates = 0
+        val concurrent =
+            intercepted {
+                if (it == "updateTable") {
+                    // the table is being updated, then another process has enabled its stream
+                    if (++updates % 2 == 0) {
+                        client.updateTable { update ->
+                            update.tableName(tables[updates / 2 - 1]).streamSpecification { stream -> stream.streamEnabled(true).streamViewType(StreamViewType.NEW_AND_OLD_IMAGES) }
+                        }
+                    }
+                    throw ResourceInUseException.builder().message("being updated").build()
+                }
+            }
+
+        DynamoStore.createTables(concurrent, "stream_", TableCapacity.fromProperties())
+
+        assertEquals(6, updates)
+        val descriptions = tables.map { table -> client.describeTable { it.tableName(table) }.table() }
+        assertTrue(descriptions.all { it.streamSpecification().streamEnabled() })
+    }
+
+    @Test
+    fun `GIVEN no configured region THEN the one of the AWS environment is used, except for an emulator`() {
+        assertEquals(Region.US_EAST_1, DynamoStore.region(null, null) { Region.US_EAST_1 })
+        assertEquals(Region.EU_WEST_1, DynamoStore.region("eu-west-1", null) { Region.US_EAST_1 })
+        assertEquals(Region.EU_WEST_3, DynamoStore.region(null, "http://localhost:8000") { Region.US_EAST_1 })
+        assertEquals(Region.EU_WEST_3, DynamoStore.region(null, null) { error("no region") })
     }
 
     @Test

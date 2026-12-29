@@ -27,6 +27,7 @@ import org.litote.kmongo.id.jackson.IdJacksonModule
 import software.amazon.awssdk.core.SdkBytes
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient
 import software.amazon.awssdk.regions.Region
+import software.amazon.awssdk.regions.providers.DefaultAwsRegionProviderChain
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient
 import software.amazon.awssdk.services.dynamodb.model.AttributeDefinition
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue
@@ -93,7 +94,7 @@ const val TTL = "ttl"
  *
  * Properties:
  * - `tock_dynamodb_endpoint`: endpoint override (DynamoDB Local), unset on AWS
- * - `tock_dynamodb_region`: region (default eu-west-3)
+ * - `tock_dynamodb_region`: region (default: the one of the AWS environment, as for S3 and SQS, else eu-west-3)
  * - `tock_dynamodb_table_prefix`: table name prefix (default `tock_`)
  * - `tock_dynamodb_create_tables`: create the tables at startup (default true)
  * - `tock_dynamodb_streams_enabled`: enable the DynamoDB Streams of the tables (default true), read by the
@@ -115,11 +116,25 @@ object DynamoStore {
     const val GSI2_PK = "gsi2pk"
     const val GSI2_SK = "gsi2sk"
 
+    private val region: Region by lazy {
+        region(propertyOrNull("tock_dynamodb_region"), propertyOrNull("tock_dynamodb_endpoint")) { DefaultAwsRegionProviderChain().region }
+    }
+
+    /** The [configured] region, or the one of the [environment], which is not read for an emulator ([endpoint]). */
+    internal fun region(
+        configured: String?,
+        endpoint: String?,
+        environment: () -> Region?,
+    ): Region =
+        configured?.takeUnless { it.isBlank() }?.let { Region.of(it) }
+            ?: (if (endpoint == null) runCatching(environment).getOrNull() else null)
+            ?: Region.EU_WEST_3
+
     val client: DynamoDbClient by lazy {
         DynamoDbClient
             .builder()
             .httpClient(UrlConnectionHttpClient.create())
-            .region(Region.of(property("tock_dynamodb_region", "eu-west-3")))
+            .region(region)
             .apply { propertyOrNull("tock_dynamodb_endpoint")?.let { endpointOverride(URI(it)) } }
             .build()
             .also { if (booleanProperty("tock_dynamodb_create_tables", true)) createTables(it) }
@@ -136,7 +151,7 @@ object DynamoStore {
         DynamoDbStreamsClient
             .builder()
             .httpClient(UrlConnectionHttpClient.create())
-            .region(Region.of(property("tock_dynamodb_region", "eu-west-3")))
+            .region(region)
             .apply { propertyOrNull("tock_dynamodb_endpoint")?.let { endpointOverride(URI(it)) } }
             .build()
     }
@@ -187,10 +202,10 @@ object DynamoStore {
         prefix: String,
         capacity: TableCapacity,
     ) {
-        createTable(client, "${prefix}config", capacity)
+        ifAllowed("${prefix}config") { createTable(client, it, capacity) }
         // the runtime index only gives dialog ids: an ALL projection would copy each dialog header at each turn
-        createTable(client, "${prefix}runtime", capacity, gsi1 = true, projection = ProjectionType.KEYS_ONLY)
-        createTable(client, "${prefix}nlp_sentence", capacity, gsi1 = true, gsi2 = true)
+        ifAllowed("${prefix}runtime") { createTable(client, it, capacity, gsi1 = true, projection = ProjectionType.KEYS_ONLY) }
+        ifAllowed("${prefix}nlp_sentence") { createTable(client, it, capacity, gsi1 = true, gsi2 = true) }
     }
 
     private fun createTable(
@@ -250,11 +265,44 @@ object DynamoStore {
             logger.debug { "DynamoDB table $name already exists" }
             val table = awaitCreated(client, name)
             if (streamsEnabled && table.streamSpecification()?.streamEnabled() != true) {
-                client.updateTable { it.tableName(name).streamSpecification(streamSpecification) }
-                logger.info { "DynamoDB stream of the table $name enabled" }
+                enableStream(client, name)
             }
             // the process that created the table may have died before
             enableTimeToLive(client, name)
+        }
+    }
+
+    /** A runtime may only have the permissions on the items of the table [name]: the admin has created it. */
+    private fun ifAllowed(
+        name: String,
+        create: (String) -> Unit,
+    ) {
+        try {
+            create(name)
+        } catch (e: DynamoDbException) {
+            if (e.awsErrorDetails()?.errorCode() != "AccessDeniedException") throw e
+            logger.warn { "not allowed to create or check the DynamoDB table $name, it must exist: ${e.message}" }
+        }
+    }
+
+    /** Enables the stream of an existing table, unless another process that starts at the same time does it first. */
+    private fun enableStream(
+        client: DynamoDbClient,
+        name: String,
+    ) {
+        val deadline = System.nanoTime() + Duration.ofMinutes(2).toNanos()
+        while (true) {
+            try {
+                client.updateTable { it.tableName(name).streamSpecification(streamSpecification) }
+                logger.info { "DynamoDB stream of the table $name enabled" }
+                return
+            } catch (e: DynamoDbException) {
+                val table = client.describeTable { it.tableName(name) }.table()
+                if (table.streamSpecification()?.streamEnabled() == true) return
+                // the table is being updated: another try once it is done
+                if (e !is ResourceInUseException || System.nanoTime() > deadline) throw e
+                Thread.sleep(500)
+            }
         }
     }
 
