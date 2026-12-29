@@ -110,7 +110,7 @@ class LambdaHandler {
             } ?: ByteArray(0)
         return HttpRequest(
             method = HttpMethod.valueOf(http.path("method").asText().uppercase()),
-            path = event.path("rawPath").asText("/"),
+            path = path(event),
             headers = headers,
             queryParameters = queryParameters(event.path("rawQueryString").asText("")),
             rawQuery = event.path("rawQueryString").asText("").ifEmpty { null },
@@ -119,6 +119,17 @@ class LambdaHandler {
             // the response is buffered: toEvent sends the chunks of a stream at its end
             bufferedResponse = true,
         )
+    }
+
+    /** The path without the stage of an API Gateway: it starts the raw path, unless it is the `$default` one. */
+    private fun path(event: JsonNode): String {
+        val rawPath = event.path("rawPath").asText("/")
+        val stage = event.path("requestContext").path("stage").asText("")
+        return if (stage.isNotEmpty() && (rawPath == "/$stage" || rawPath.startsWith("/$stage/"))) {
+            rawPath.removePrefix("/$stage").ifEmpty { "/" }
+        } else {
+            rawPath
+        }
     }
 
     private fun queryParameters(query: String): Map<String, List<String>> =

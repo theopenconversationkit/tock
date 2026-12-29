@@ -122,6 +122,21 @@ class LambdaHandlerTest {
     }
 
     @Test
+    fun `GIVEN an API Gateway with a named stage WHEN a request is handled THEN the stage is not in its path`() {
+        fun path(
+            rawPath: String,
+            stage: String,
+        ) = handler
+            .toRequest(mapper.readTree("""{"rawPath":"$rawPath","requestContext":{"stage":"$stage","http":{"method":"POST"}}}"""))
+            .path
+
+        assertEquals("/echo/julien", path("/prod/echo/julien", "prod"))
+        assertEquals("/", path("/prod", "prod"))
+        assertEquals("/production/echo", path("/production/echo", "prod"))
+        assertEquals("/echo/julien", path("/echo/julien", "${'$'}default"))
+    }
+
+    @Test
     fun `GIVEN an event of EventBridge Scheduler WHEN it is handled THEN the periodic task runs before the answer`() {
         val before = TestLambdaApplication.taskRuns.get()
 
