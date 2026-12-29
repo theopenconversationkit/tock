@@ -36,6 +36,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue
+import java.time.Duration
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -99,6 +102,69 @@ class DynamoStorageTest {
         assertEquals("hello", (actions[0] as SendSentence).stringText)
         assertEquals(listOf<ConnectorMessage>(TestConnectorMessage("custom")), (actions[1] as SendSentence).messages)
         assertTrue(runBlocking { UserTimelineDynamoDAO.getSnapshots(dialog.id) }.isNotEmpty())
+    }
+
+    private fun load(player: PlayerId): UserTimeline = runBlocking { UserTimelineDynamoDAO.loadWithLastValidDialog("app", player) { greetings } }
+
+    private fun customMessages(dialog: Dialog): List<Map<String, AttributeValue>> = DynamoStore.queryPartition(DynamoStore.runtimeTable, "DLG#${dialog.id}", "CM#", consistentRead = true)
+
+    @Test
+    fun `GIVEN a dialog too long WHEN it is split THEN the custom messages of its last actions follow, and the previous dialog keeps its own`() {
+        val player = PlayerId("split", PlayerType.user)
+        runBlocking { UserTimelineDynamoDAO.save(timelineWithDialog(player), botDefinition) }
+        val timeline = load(player)
+        val previous = timeline.currentDialog!!
+
+        val max = UserTimelineDynamoDAO.maxActionsByDialog
+        UserTimelineDynamoDAO.maxActionsByDialog = 1
+        try {
+            runBlocking { UserTimelineDynamoDAO.save(timeline, botDefinition) }
+        } finally {
+            UserTimelineDynamoDAO.maxActionsByDialog = max
+        }
+
+        val next = timeline.currentDialog!!
+        assertTrue(next.id != previous.id)
+        assertEquals(2, previous.actionsSize)
+        assertEquals(2, next.actionsSize)
+        assertEquals(1, customMessages(previous).size)
+        assertEquals(1, customMessages(next).size)
+    }
+
+    @Test
+    fun `GIVEN custom messages that expire soon WHEN their dialog goes on THEN they live as long as the dialog`() {
+        val player = PlayerId("active", PlayerType.user)
+        runBlocking { UserTimelineDynamoDAO.save(timelineWithDialog(player), botDefinition) }
+
+        fun expiration(): Instant {
+            val item = customMessages(load(player).currentDialog!!).single()
+            return Instant.ofEpochSecond(item.getValue(TTL).n().toLong())
+        }
+
+        // saved again when the messages expire in [hours]: the new expiration, from now
+        fun saveWithExpirationIn(hours: Long): Duration {
+            val item = customMessages(load(player).currentDialog!!).single()
+            val expiration = Instant.now() + Duration.ofHours(hours)
+            DynamoStore.putItem(DynamoStore.runtimeTable, item + (TTL to AttributeValue.fromN("${expiration.epochSecond}")))
+            runBlocking { UserTimelineDynamoDAO.save(load(player), botDefinition) }
+            return Duration.between(Instant.now(), expiration())
+        }
+
+        assertTrue(saveWithExpirationIn(48) > Duration.ofDays(6))
+        // not written at each turn
+        assertTrue(saveWithExpirationIn(24 * 6) <= Duration.ofDays(6))
+        val sentences = load(player).currentDialog!!.allActions().filterIsInstance<SendSentence>()
+        val messages = sentences.flatMap { it.messages }
+        assertEquals(listOf<ConnectorMessage>(TestConnectorMessage("custom")), messages)
+    }
+
+    @Test
+    fun `GIVEN a configuration deleted by the admin WHEN a runtime installs the bot it has read before THEN it is not created again`() {
+        val configuration = BotApplicationConfiguration("deleted", "bot", "app", "bot", ConnectorType("test"), path = "/deleted")
+
+        assertEquals(configuration, BotApplicationConfigurationDynamoDAO.saveInstalled(configuration))
+
+        assertTrue(BotApplicationConfigurationDynamoDAO.getConfigurations().none { it.applicationId == "deleted" })
     }
 
     @Test

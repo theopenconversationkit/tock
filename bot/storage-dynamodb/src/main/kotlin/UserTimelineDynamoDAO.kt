@@ -58,6 +58,7 @@ import software.amazon.awssdk.services.dynamodb.model.TransactWriteItem
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
+import java.time.Duration
 import java.time.Instant
 import java.time.Instant.now
 import java.time.temporal.ChronoUnit.DAYS
@@ -85,7 +86,7 @@ object UserTimelineDynamoDAO : UserTimelineRuntimeDAO {
     private val logger = KotlinLogging.logger {}
 
     private val addNamespaceToTimelineId: Boolean = booleanProperty("tock_bot_add_namespace_to_timeline_id", false)
-    private val maxActionsByDialog = intProperty("tock_bot_max_actions_by_dialog", 1000)
+    internal var maxActionsByDialog = intProperty("tock_bot_max_actions_by_dialog", 1000)
     private val dialogMaxValidityInSeconds = longProperty("tock_bot_dialog_max_validity_in_seconds", 60 * 60 * 24)
     private val dialogTtlDays = longProperty("tock_bot_dialog_index_ttl_days", 7)
     private val timelineTtlDays = longProperty("tock_bot_timeline_index_ttl_days", 365)
@@ -324,12 +325,30 @@ object UserTimelineDynamoDAO : UserTimelineRuntimeDAO {
             items
                 .filter { it.str(SK)!!.startsWith("NS#") }
                 .associate { item -> item.str(SK)!!.removePrefix("NS#") to DocumentCodec.decode<NlpStatsCol>(item.bytes(DOC)).stats }
+        val expirations =
+            items
+                .filter { it.str(SK)!!.let { sk -> sk.startsWith("CM#") || sk.startsWith("NS#") } }
+                .mapNotNull { item -> item.long(TTL)?.let { item.str(SK)!!.drop(3) to it } }
+                .groupBy({ it.first }, { it.second })
         return col.toDialog(storyDefinitionProvider).also { dialog ->
             dialog.allActions().filterIsInstance<SendSentenceNotYetLoaded>().forEach { action ->
                 action.setLoadedMessages(messages[action.id.toString()] ?: emptyList())
                 action.nlpStats = stats[action.id.toString()]
+                action.expiration = expirations[action.id.toString()]?.min()?.let { Instant.ofEpochSecond(it) }
             }
         }
+    }
+
+    /**
+     * True if the messages and the stats of a loaded action are already stored in this [dialog] (they are not when the
+     * dialog has just been split), and do not expire soon: they must live as long as the dialog, whose expiration is
+     * extended at each turn. Unlike the Mongo DAO, they are not rewritten at each turn.
+     */
+    private fun SendSentenceNotYetLoaded.isStoredIn(dialog: Dialog): Boolean {
+        if (dialogId != dialog.id) return false
+        val nextTurn = now().plusSeconds(dialogMaxValidityInSeconds)
+        val halfLife = now().plus(Duration.ofDays(dialogTtlDays).dividedBy(2))
+        return expiration?.let { it > maxOf(nextTurn, halfLife) } ?: true
     }
 
     private fun saveActionsSideData(dialog: Dialog) {
@@ -337,9 +356,7 @@ object UserTimelineDynamoDAO : UserTimelineRuntimeDAO {
         val ttl = ttl(now(), dialogTtlDays)
         val puts = mutableListOf<Map<String, AttributeValue>>()
         dialog.allActions().forEach { action ->
-            // the actions loaded from the store have already persisted their messages and stats:
-            // unlike the Mongo DAO, they are not rewritten at each turn
-            if (action is SendSentence && action !is SendSentenceNotYetLoaded) {
+            if (action is SendSentence && (action as? SendSentenceNotYetLoaded)?.isStoredIn(dialog) != true) {
                 if (action.messages.isNotEmpty()) {
                     val col = ConnectorMessageCol(ConnectorMessageColId(action.toActionId(), dialog.id), action.messages.map { AnyValueWrapper(it) })
                     puts += DynamoStore.key(pk, "CM#${action.id}") + mapOf(DOC to b(DocumentCodec.encode(col)), TTL to ttl)
