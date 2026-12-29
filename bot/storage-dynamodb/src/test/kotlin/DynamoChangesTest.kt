@@ -82,6 +82,20 @@ class DynamoChangesTest {
     }
 
     @Test
+    fun `GIVEN a listener that fails WHEN its channel is published THEN it is called again at the next checks until it succeeds`() {
+        val stories = AtomicInteger()
+        val labels = AtomicInteger()
+        DynamoChanges.listen(DynamoChanges.STORY) { check(stories.incrementAndGet() > 2) { "throttled" } }
+        DynamoChanges.listen(DynamoChanges.LABEL) { labels.incrementAndGet() }
+
+        DynamoChanges.changed(listOf(DynamoChanges.STORY, DynamoChanges.LABEL))
+        repeat(5) { DynamoChanges.check(force = true) }
+
+        assertEquals(3, stories.get(), "two failures, then a success")
+        assertEquals(1, labels.get(), "the other channels are not called again")
+    }
+
+    @Test
     fun `GIVEN a recent check WHEN a request starts THEN the versions are not read again before the interval`() {
         val stories = AtomicInteger()
         DynamoChanges.listen(DynamoChanges.STORY) { stories.incrementAndGet() }

@@ -137,7 +137,7 @@ object DynamoChanges {
 
     /**
      * Calls the listeners of the channels whose counter has changed since the last check, at most once by
-     * interval, unless [force].
+     * interval, unless [force]. The change of a channel with a listener that fails is seen again by the next check.
      */
     fun check(force: Boolean = false) {
         synchronized(this) {
@@ -147,17 +147,25 @@ object DynamoChanges {
         }
         val previous = known
         val current = read()
+        // before the listeners: a concurrent check does not call them again
         known = current
         val changed = current.keys.filter { previous == null || previous[it] != current[it] }
-        changed.forEach { channel ->
-            logger.info { "the $channel items have been published to DynamoDB" }
-            listeners[channel]?.forEach { listener ->
-                try {
-                    listener()
-                } catch (e: Exception) {
-                    logger.error(e) { "the listener of the $channel changes failed" }
-                }
+        val failed =
+            changed.filter { channel ->
+                logger.info { "the $channel items have been published to DynamoDB" }
+                listeners[channel].orEmpty().count { listener ->
+                    try {
+                        listener()
+                        false
+                    } catch (e: Exception) {
+                        logger.error(e) { "the listener of the $channel changes failed: it is called again at the next check" }
+                        true
+                    }
+                } > 0
             }
+        if (failed.isNotEmpty()) {
+            // unknown counters: they differ from the ones of the next check
+            synchronized(this) { known = known?.minus(failed.toSet()) }
         }
     }
 
