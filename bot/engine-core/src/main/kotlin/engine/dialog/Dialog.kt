@@ -66,14 +66,8 @@ data class Dialog(
                 state = DialogState.initFromDialogState(dialog.state),
                 stories =
                     listOfNotNull(
-                        dialog.stories.lastOrNull()?.run {
-                            val s = copy()
-                            s.actions.clear()
-                            if (actions.isNotEmpty()) {
-                                s.actions.addAll(actions.takeLast(5))
-                            }
-                            s
-                        },
+                        // its own list of actions: the previous dialog keeps all of them
+                        dialog.stories.lastOrNull()?.run { copy(actions = actions.takeLast(5).toMutableList()) },
                     ).toMutableList(),
                 rating = dialog.rating,
                 review = dialog.review,
