@@ -184,6 +184,11 @@ object ModelUpdaterService : ModelUpdater, ModelBuildTriggerDAO by triggerDAO {
         val entityType = entityTypeByName(entityTypeDefinition.name)
         if (entityType != null) {
             logBuild(application, language, ModelBuildType.entityTypeEntities, null, entityTypeDefinition.name) {
+                val context = BuildContext(toApplication(application), language, engineType, onlyIfNotExists)
+                // avoid loading the sentences of the whole namespace (and saving a build) when there is nothing to do
+                if (onlyIfNotExists && model.isEntityModelExist(context, entityType)) {
+                    return@logBuild 0
+                }
                 val modelSentences =
                     config.search(
                         SentencesQuery(
@@ -196,12 +201,13 @@ object ModelUpdaterService : ModelUpdater, ModelBuildTriggerDAO by triggerDAO {
                             wholeNamespace = true,
                         ),
                     )
+                val intentCache = mutableMapOf<Id<IntentDefinition>, Intent>()
                 val samples =
                     (modelSentences.sentences + validatedSentences).map { s ->
-                        s.toSampleExpression({ config.toIntent(it) }, { entityTypeByName(it) })
+                        s.toSampleExpression({ config.toIntent(it, intentCache) }, { entityTypeByName(it) })
                     }
                 model.updateEntityModelForEntityType(
-                    BuildContext(toApplication(application), language, engineType, onlyIfNotExists),
+                    context,
                     entityType,
                     samples,
                 )

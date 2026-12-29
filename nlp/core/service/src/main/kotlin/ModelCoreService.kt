@@ -97,6 +97,11 @@ internal object ModelCoreService : ModelCore {
         updateEntityModel(context, nlpContext, expressions)
     }
 
+    override fun isEntityModelExist(
+        context: BuildContext,
+        entityType: EntityType,
+    ): Boolean = nlpClassifier.isEntityModelExist(EntityBuildContextForSubEntities(context, entityType))
+
     private fun updateEntityModel(
         context: BuildContext,
         nlpContext: EntityBuildContext,
