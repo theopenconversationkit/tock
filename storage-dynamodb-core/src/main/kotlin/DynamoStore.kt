@@ -50,6 +50,8 @@ import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity
 import software.amazon.awssdk.services.dynamodb.model.ScalarAttributeType
 import software.amazon.awssdk.services.dynamodb.model.StreamSpecification
 import software.amazon.awssdk.services.dynamodb.model.StreamViewType
+import software.amazon.awssdk.services.dynamodb.model.TableDescription
+import software.amazon.awssdk.services.dynamodb.model.TableStatus
 import software.amazon.awssdk.services.dynamodb.model.TimeToLiveSpecification
 import software.amazon.awssdk.services.dynamodb.model.TransactWriteItem
 import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException
@@ -66,6 +68,7 @@ import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.KotlinModule
 import java.io.ByteArrayOutputStream
 import java.net.URI
+import java.time.Duration
 import java.util.concurrent.atomic.DoubleAdder
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -250,15 +253,28 @@ object DynamoStore {
             logger.info { "DynamoDB table $name created (${capacity.billingMode})" }
         } catch (_: ResourceInUseException) {
             logger.debug { "DynamoDB table $name already exists" }
-            if (streamsEnabled && client
-                    .describeTable { it.tableName(name) }
-                    .table()
-                    .streamSpecification()
-                    ?.streamEnabled() != true
-            ) {
+            val table = awaitCreated(client, name)
+            if (streamsEnabled && table.streamSpecification()?.streamEnabled() != true) {
                 client.updateTable { it.tableName(name).streamSpecification(streamSpecification) }
                 logger.info { "DynamoDB stream of the table $name enabled" }
             }
+        }
+    }
+
+    /**
+     * Waits for a table that another process may still be creating. The waiter of the SDK is not used: it also waits, by
+     * steps of 20 seconds, for an existing table being updated, which can already be read.
+     */
+    private fun awaitCreated(
+        client: DynamoDbClient,
+        name: String,
+    ): TableDescription {
+        val deadline = System.nanoTime() + Duration.ofMinutes(2).toNanos()
+        while (true) {
+            val table = client.describeTable { it.tableName(name) }.table()
+            if (table.tableStatus() != TableStatus.CREATING) return table
+            check(System.nanoTime() < deadline) { "the DynamoDB table $name is still being created" }
+            Thread.sleep(500)
         }
     }
 

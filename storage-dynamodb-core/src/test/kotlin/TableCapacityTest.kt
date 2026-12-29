@@ -27,6 +27,10 @@ import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient
 import software.amazon.awssdk.services.dynamodb.model.BillingMode
+import software.amazon.awssdk.services.dynamodb.model.DescribeTableResponse
+import software.amazon.awssdk.services.dynamodb.model.TableStatus
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
 import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -75,6 +79,35 @@ class TableCapacityTest {
 
         val table = client.describeTable { it.tableName("on_demand_runtime") }.table()
         assertEquals(BillingMode.PAY_PER_REQUEST, table.billingModeSummary().billingMode())
+    }
+
+    @Test
+    fun `GIVEN tables being created by another process WHEN they are created THEN they are awaited`() {
+        DynamoStore.createTables(client, "shared_", TableCapacity.fromProperties())
+        val described = mutableListOf<TableStatus>()
+        // the first descriptions of each table are the ones of a table being created
+        val creating = mutableMapOf<String, Int>()
+        val concurrent =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(DynamoDbClient::class.java)) { _, method, args ->
+                val response =
+                    try {
+                        method.invoke(client, *args.orEmpty())
+                    } catch (e: InvocationTargetException) {
+                        throw e.targetException
+                    }
+                if (response is DescribeTableResponse) {
+                    val table = response.table()
+                    val status = if (creating.merge(table.tableName(), 1, Int::plus)!! <= 2) TableStatus.CREATING else table.tableStatus()
+                    described += status
+                    response.toBuilder().table(table.toBuilder().tableStatus(status).build()).build()
+                } else {
+                    response
+                }
+            } as DynamoDbClient
+
+        DynamoStore.createTables(concurrent, "shared_", TableCapacity.fromProperties())
+
+        assertEquals(List(3) { listOf(TableStatus.CREATING, TableStatus.CREATING, TableStatus.ACTIVE) }.flatten(), described)
     }
 
     @Test
