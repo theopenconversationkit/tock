@@ -47,6 +47,9 @@ data class StreamCheckpoint(
  * A page without records does not mean that the shard has none left: DynamoDB may return empty pages before the
  * records that follow a position. The iterator of an open shard is kept between two polls, so that each poll goes on
  * after the pages already read, and a poll that starts from a checkpoint reads up to [maxEmptyPages] of them.
+ *
+ * The admin may have several instances: a poll takes the [ReplicationLease] of the table, so that a single instance reads
+ * it at a time, and an iterator kept by this instance is dropped if another one has moved the checkpoint since.
  */
 internal class DynamoStreamReader(
     private val table: String,
@@ -54,14 +57,21 @@ internal class DynamoStreamReader(
     private val maxAttempts: Int = 5,
     private val maxEmptyPages: Int = 20,
     private val streams: () -> DynamoDbStreamsClient = { DynamoStore.streamsClient },
+    private val lease: ReplicationLease = ReplicationLease(checkpoints, "lease|$table"),
     private val handler: (Record) -> Unit,
 ) {
     private val logger = KotlinLogging.logger {}
 
     private val failures = mutableMapOf<String, Int>()
 
-    /** The next iterator of the open shards, by shard id: it expires after 15 minutes. */
-    private val iterators = mutableMapOf<String, String>()
+    /** The next iterator of an open shard (it expires after 15 minutes), after the record [sequenceNumber]. */
+    private class KeptIterator(
+        val iterator: String,
+        val sequenceNumber: String?,
+    )
+
+    /** By shard id. */
+    private val iterators = mutableMapOf<String, KeptIterator>()
 
     private fun streamArn(): String? =
         DynamoStore.client
@@ -88,8 +98,20 @@ internal class DynamoStreamReader(
         return shards
     }
 
-    /** Reads the available records once. Returns the number of records given to [handler]. */
+    /**
+     * Reads the available records once, unless another instance is reading them.
+     * Returns the number of records given to [handler].
+     */
     fun poll(): Int {
+        if (!lease.acquire()) return 0
+        return try {
+            read()
+        } finally {
+            lease.release()
+        }
+    }
+
+    private fun read(): Int {
         val streamArn = streamArn() ?: return 0
         val shards = shards(streamArn)
         val ids = shards.map { it.shardId() }.toSet()
@@ -126,7 +148,7 @@ internal class DynamoStreamReader(
         if (checkpoint?.finished == true) return 0 to true
         val id = "$streamArn|${shard.shardId()}"
         // removed until the page is read: after a failure, the shard is read from its checkpoint
-        val kept = iterators.remove(shard.shardId())
+        val kept = iterators.remove(shard.shardId())?.takeIf { it.sequenceNumber == checkpoint?.sequenceNumber }?.iterator
         var emptyPages = if (kept == null) maxEmptyPages else 1
         var iterator =
             kept ?: try {
@@ -138,6 +160,7 @@ internal class DynamoStreamReader(
         var count = 0
         var sequenceNumber = checkpoint?.sequenceNumber
         while (iterator != null) {
+            if (!lease.renew()) return count to false
             val response =
                 try {
                     streams().getRecords { it.shardIterator(iterator).limit(1000) }
@@ -147,6 +170,8 @@ internal class DynamoStreamReader(
                     return count to false
                 }
             for (record in response.records()) {
+                // the lease expires during a very long batch: another instance goes on from the last checkpoint
+                if (!lease.renew()) return count to false
                 val recordSequence = record.dynamodb().sequenceNumber()
                 try {
                     handler(record)
@@ -168,7 +193,7 @@ internal class DynamoStreamReader(
             if (response.records().isEmpty()) {
                 // an open shard may have no more records for now: the next poll goes on from here
                 if (iterator != null && --emptyPages <= 0) {
-                    iterators[shard.shardId()] = iterator
+                    iterators[shard.shardId()] = KeptIterator(iterator, sequenceNumber)
                     break
                 }
             } else {

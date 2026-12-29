@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit
  *
  * [start] polls the streams every [interval]. The positions are stored in the MongoDB collection
  * `dynamodb_stream_checkpoint`: a restarted admin goes on where it stopped, within the 24 hours that a stream keeps.
+ * Several instances of the admin can run: one of them reads a table at a time (see [ReplicationLease]).
  */
 class DynamoReplication(
     database: MongoDatabase,
@@ -84,8 +85,12 @@ class DynamoReplication(
         logger.info { "replication of the DynamoDB streams to MongoDB started" }
     }
 
+    /** Stops the replication, once the current poll has ended and released its lease. */
     fun stop() {
-        scheduler?.shutdownNow()
+        scheduler?.run {
+            shutdown()
+            if (!awaitTermination(10, TimeUnit.SECONDS)) shutdownNow()
+        }
         scheduler = null
     }
 }

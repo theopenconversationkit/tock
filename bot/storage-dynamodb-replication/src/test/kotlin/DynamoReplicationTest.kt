@@ -433,6 +433,47 @@ class DynamoReplicationTest {
     }
 
     @Test
+    fun `GIVEN two instances of the admin WHEN they poll the same stream in turn THEN each record is replicated once`() {
+        val checkpoints = database.getCollection<StreamCheckpoint>("instances_checkpoint")
+        val replicated = mutableListOf<String>()
+
+        fun reader() = DynamoStreamReader(DynamoStore.configTable, checkpoints) { replicated += it.dynamodb().sequenceNumber() }
+        val instances = listOf(reader(), reader())
+        // both of them keep an iterator on the open shard
+        repeat(2) { instances.forEach { it.poll() } }
+        replicated.clear()
+
+        repeat(2) { round ->
+            I18nDynamoDAO.publish(I18nLabel("instances$round".toId(), "instances", "test", linkedSetOf()))
+            // DynamoDB Local gives the records one poll later
+            repeat(3) { instances.forEach { it.poll() } }
+        }
+
+        assertTrue(replicated.size >= 2)
+        assertEquals(replicated.distinct(), replicated)
+    }
+
+    @Test
+    fun `GIVEN an instance that is replicating a table WHEN another one polls it THEN it reads nothing, until the lease is released or has expired`() {
+        val checkpoints = database.getCollection<StreamCheckpoint>("lease_checkpoint")
+        I18nDynamoDAO.publish(I18nLabel("lease".toId(), "lease", "test", linkedSetOf()))
+        var readByOther = -1
+        val other = DynamoStreamReader(DynamoStore.configTable, checkpoints) {}
+        val first = DynamoStreamReader(DynamoStore.configTable, checkpoints) { if (readByOther == -1) readByOther = other.poll() }
+
+        assertTrue(first.poll() > 0)
+        assertEquals(0, readByOther)
+
+        // an instance that dies does not release its lease
+        assertTrue(ReplicationLease(checkpoints, "expiring", Duration.ofMillis(200)).acquire())
+        val next = ReplicationLease(checkpoints, "expiring")
+        assertEquals(false, next.acquire())
+        assertEquals(false, next.renew())
+        Thread.sleep(300)
+        assertTrue(next.acquire())
+    }
+
+    @Test
     fun `GIVEN the replication enabled WHEN the modules of the admin are injected THEN the replication starts`() {
         System.setProperty("tock_dynamodb_replication_enabled", "true")
         try {
