@@ -54,27 +54,42 @@ class DynamoDeduplicationStoreTest {
     @Test
     fun `GIVEN a key being processed WHEN it is acquired again THEN it is in progress until it is released`() {
         val key = newKey()
-        assertEquals(Status.ACQUIRED, store.acquire(key, Duration.ofHours(1)))
-        assertEquals(Status.IN_PROGRESS, store.acquire(key, Duration.ofHours(1)))
-        store.release(key)
-        assertEquals(Status.ACQUIRED, store.acquire(key, Duration.ofHours(1)))
+        assertEquals(Status.ACQUIRED, store.acquire(key, "delivery", Duration.ofHours(1)))
+        assertEquals(Status.IN_PROGRESS, store.acquire(key, "delivery", Duration.ofHours(1)))
+        store.release(key, "delivery")
+        assertEquals(Status.ACQUIRED, store.acquire(key, "delivery", Duration.ofHours(1)))
     }
 
     @Test
     fun `GIVEN a processed key WHEN its lease would have expired THEN it is still processed`() {
         val key = newKey()
-        assertEquals(Status.ACQUIRED, store.acquire(key, Duration.ofSeconds(1)))
+        assertEquals(Status.ACQUIRED, store.acquire(key, "delivery", Duration.ofSeconds(1)))
         store.markProcessed(key, Duration.ofHours(1))
         Thread.sleep(2100)
-        assertEquals(Status.PROCESSED, store.acquire(key, Duration.ofSeconds(1)))
+        assertEquals(Status.PROCESSED, store.acquire(key, "delivery", Duration.ofSeconds(1)))
     }
 
     @Test
     fun `GIVEN the lease of a dead process, not yet removed by the TTL WHEN it has expired THEN the key is acquired`() {
         val key = newKey()
-        assertEquals(Status.ACQUIRED, store.acquire(key, Duration.ofSeconds(1)))
+        assertEquals(Status.ACQUIRED, store.acquire(key, "delivery", Duration.ofSeconds(1)))
         Thread.sleep(2100)
-        assertEquals(Status.ACQUIRED, store.acquire(key, Duration.ofHours(1)))
+        assertEquals(Status.ACQUIRED, store.acquire(key, "delivery", Duration.ofHours(1)))
+    }
+
+    @Test
+    fun `GIVEN a lease that has expired and was taken by another delivery WHEN the first one fails THEN the lease of the other one is kept`() {
+        val key = newKey()
+        assertEquals(Status.ACQUIRED, store.acquire(key, "first", Duration.ofSeconds(1)))
+        Thread.sleep(2100)
+        assertEquals(Status.ACQUIRED, store.acquire(key, "second", Duration.ofHours(1)))
+
+        store.release(key, "first")
+        assertEquals(Status.IN_PROGRESS, store.acquire(key, "third", Duration.ofHours(1)))
+
+        store.markProcessed(key, Duration.ofHours(1))
+        store.release(key, "second")
+        assertEquals(Status.PROCESSED, store.acquire(key, "third", Duration.ofHours(1)))
     }
 
     @Test

@@ -42,7 +42,7 @@ import java.util.concurrent.TimeoutException
  */
 object ServerlessRequestHandler {
     private val logger = KotlinLogging.logger {}
-    private val workTimeoutMs = longProperty("tock_serverless_request_work_timeout_ms", 120_000)
+    internal val workTimeoutMs = longProperty("tock_serverless_request_work_timeout_ms", 120_000)
     private val tasksPath = property("tock_serverless_tasks_path", "/_tasks")
     private val tasksToken = propertyOrNull("tock_serverless_tasks_token")
 

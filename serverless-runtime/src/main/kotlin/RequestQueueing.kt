@@ -16,6 +16,7 @@
 
 package ai.tock.serverless.queue
 
+import ai.tock.serverless.ServerlessRequestHandler
 import ai.tock.shared.http.HttpMethod
 import ai.tock.shared.http.HttpRequest
 import ai.tock.shared.http.HttpResponse
@@ -27,6 +28,7 @@ import kotlinx.coroutines.runBlocking
 import mu.KotlinLogging
 import java.time.Duration
 import java.util.Base64
+import java.util.UUID
 
 /**
  * The acknowledgment of the webhooks, and the processing of the queued ones.
@@ -38,8 +40,8 @@ import java.util.Base64
  * `DynamoDeduplicationStore` of tock-serverless-dynamodb
  * @property deduplicationTtl how long a processed request is remembered
  * @property processingLease how long a request being processed is reserved: if the process dies, the request is
- * processed again by the first delivery after the lease. It must be longer than the processing of a request, and
- * shorter than the visibility timeout of an SQS queue (or the retries of the queue must outlast it)
+ * processed again by the first delivery after the lease. It must be longer than the processing of a request (by
+ * default, the maximum wait for its work, `tock_serverless_request_work_timeout_ms`, and one more minute), and shorter than the visibility timeout of an SQS queue (or the retries of the queue must outlast it)
  * @property groupId the group of a request: the FIFO queues deliver the requests of a group in order. By default,
  * the path: all the webhooks of a connector are processed one after the other. A group per user is enough to keep
  * the order of the messages of each user, and lets the users be processed in parallel.
@@ -52,7 +54,7 @@ class RequestQueueing(
     private val deduplication: DeduplicationStore = InMemoryDeduplicationStore(),
     private val deduplicationTtl: Duration = Duration.ofDays(1),
     private val groupId: (HttpRequest) -> String = { it.path },
-    private val processingLease: Duration = Duration.ofMinutes(2),
+    private val processingLease: Duration = Duration.ofMillis(ServerlessRequestHandler.workTimeoutMs).plusMinutes(1),
     internal var process: (HttpRequest) -> HttpResponse = { HttpResponse.status(404) },
 ) {
     private val logger = KotlinLogging.logger {}
@@ -87,7 +89,8 @@ class RequestQueueing(
         val request =
             runCatching { SignedQueuedRequest.fromJson(message).verify(secret) }.getOrNull()
                 ?: return true.also { logger.error { "a queued message without a valid signature is ignored" } }
-        when (deduplication.acquire(request.deduplicationKey, processingLease)) {
+        val delivery = UUID.randomUUID().toString()
+        when (deduplication.acquire(request.deduplicationKey, delivery, processingLease)) {
             DeduplicationStore.Status.PROCESSED -> {
                 logger.info { "duplicate ${request.path} ${request.id} ignored" }
                 return true
@@ -112,7 +115,7 @@ class RequestQueueing(
             if (processed) {
                 deduplication.markProcessed(request.deduplicationKey, deduplicationTtl)
             } else {
-                deduplication.release(request.deduplicationKey)
+                deduplication.release(request.deduplicationKey, delivery)
             }
         } catch (e: Exception) {
             // the lease expires by itself: a processed message must not be delivered again

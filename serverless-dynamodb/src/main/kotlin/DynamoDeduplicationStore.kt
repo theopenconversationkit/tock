@@ -41,11 +41,12 @@ class DynamoDeduplicationStore(
     private fun mark(
         key: String,
         expiration: Instant,
-        processed: Boolean,
-    ) = key(key) + mapOf(TTL to AttributeValue.fromN(expiration.epochSecond.toString()), PROCESSED to AttributeValue.fromBool(processed))
+        state: Pair<String, AttributeValue>,
+    ) = key(key) + mapOf(TTL to AttributeValue.fromN(expiration.epochSecond.toString()), state)
 
     override fun acquire(
         key: String,
+        owner: String,
         lease: Duration,
     ): DeduplicationStore.Status {
         val now = Instant.now()
@@ -53,7 +54,7 @@ class DynamoDeduplicationStore(
             DynamoStore.client.putItem {
                 it
                     .tableName(table)
-                    .item(mark(key, now + lease, processed = false))
+                    .item(mark(key, now + lease, OWNER to AttributeValue.fromS(owner)))
                     .conditionExpression("attribute_not_exists(#pk) OR #ttl <= :now")
                     .expressionAttributeNames(mapOf("#pk" to PK, "#ttl" to TTL))
                     .expressionAttributeValues(mapOf(":now" to AttributeValue.fromN(now.epochSecond.toString())))
@@ -69,14 +70,29 @@ class DynamoDeduplicationStore(
         key: String,
         ttl: Duration,
     ) {
-        DynamoStore.client.putItem { it.tableName(table).item(mark(key, Instant.now() + ttl, processed = true)) }
+        DynamoStore.client.putItem { it.tableName(table).item(mark(key, Instant.now() + ttl, PROCESSED to AttributeValue.fromBool(true))) }
     }
 
-    override fun release(key: String) {
-        DynamoStore.client.deleteItem { it.tableName(table).key(key(key)) }
+    override fun release(
+        key: String,
+        owner: String,
+    ) {
+        try {
+            DynamoStore.client.deleteItem {
+                it
+                    .tableName(table)
+                    .key(key(key))
+                    .conditionExpression("#owner = :owner")
+                    .expressionAttributeNames(mapOf("#owner" to OWNER))
+                    .expressionAttributeValues(mapOf(":owner" to AttributeValue.fromS(owner)))
+            }
+        } catch (_: ConditionalCheckFailedException) {
+            // the lease has expired, and another delivery has taken it or has processed the request
+        }
     }
 
     private companion object {
         const val PROCESSED = "processed"
+        const val OWNER = "owner"
     }
 }

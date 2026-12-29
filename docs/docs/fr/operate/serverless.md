@@ -88,7 +88,7 @@ ServerlessBotLauncher.start(
 La file livre les messages sur `POST /_queue/sqs` (SQS derrière le Lambda Web Adapter) ou `/_queue/pubsub` (un
 abonnement push Pub/Sub). Un webhook envoyé deux fois est traité une fois.
 
-Un message en cours de traitement est réservé pendant `processingLease` (2 minutes par défaut) : si le processus meurt,
+Un message en cours de traitement est réservé pendant `processingLease` (par défaut, `tock_serverless_request_work_timeout_ms` et une minute de plus : 3 minutes) : si le processus meurt,
 le message est traité par la première livraison après ce délai. Il doit être plus long que le traitement d'un message,
 et plus court que le délai de visibilité (*visibility timeout*) de la file SQS : sinon, les livraisons refusées entre-temps
 comptent comme des échecs, et peuvent envoyer le message dans la file de rebut (*dead-letter queue*).

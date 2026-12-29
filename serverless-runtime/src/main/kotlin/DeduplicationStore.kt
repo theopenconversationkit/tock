@@ -38,28 +38,39 @@ interface DeduplicationStore {
         PROCESSED,
     }
 
-    /** Takes the lease of [key] for [lease], unless it is held by another delivery or [key] is already processed. */
+    /**
+     * Takes the lease of [key] for [lease], unless it is held by another delivery or [key] is already processed.
+     * The [owner] identifies this delivery: it releases its own lease only.
+     */
     fun acquire(
         key: String,
+        owner: String,
         lease: Duration,
     ): Status
 
-    /** Marks [key] as processed for [ttl]. */
+    /** Marks [key] as processed for [ttl], even if the lease has expired since: the request must not be processed again. */
     fun markProcessed(
         key: String,
         ttl: Duration,
     )
 
-    /** Releases the lease of [key]: its processing failed, the queue may deliver it again. */
-    fun release(key: String)
+    /**
+     * Releases the lease of [key] held by [owner]: its processing failed, the queue may deliver it again.
+     * Nothing is released if the lease has expired and another delivery has taken it, or has processed the request.
+     */
+    fun release(
+        key: String,
+        owner: String,
+    )
 }
 
 /**
  * A [DeduplicationStore] of one process: it does not see the requests processed by the other instances.
  */
 class InMemoryDeduplicationStore : DeduplicationStore {
+    /** The [owner] of a lease, null once the request is processed. */
     private class Mark(
-        val processed: Boolean,
+        val owner: String?,
         val expiration: Instant,
     )
 
@@ -67,14 +78,15 @@ class InMemoryDeduplicationStore : DeduplicationStore {
 
     override fun acquire(
         key: String,
+        owner: String,
         lease: Duration,
     ): DeduplicationStore.Status {
         val now = Instant.now()
         marks.entries.removeIf { it.value.expiration <= now }
-        val existing = marks.putIfAbsent(key, Mark(false, now + lease))
+        val existing = marks.putIfAbsent(key, Mark(owner, now + lease))
         return when {
             existing == null -> DeduplicationStore.Status.ACQUIRED
-            existing.processed -> DeduplicationStore.Status.PROCESSED
+            existing.owner == null -> DeduplicationStore.Status.PROCESSED
             else -> DeduplicationStore.Status.IN_PROGRESS
         }
     }
@@ -83,10 +95,13 @@ class InMemoryDeduplicationStore : DeduplicationStore {
         key: String,
         ttl: Duration,
     ) {
-        marks[key] = Mark(true, Instant.now() + ttl)
+        marks[key] = Mark(null, Instant.now() + ttl)
     }
 
-    override fun release(key: String) {
-        marks.remove(key)
+    override fun release(
+        key: String,
+        owner: String,
+    ) {
+        marks.computeIfPresent(key) { _, mark -> mark.takeUnless { it.owner == owner } }
     }
 }

@@ -16,6 +16,7 @@
 
 package ai.tock.serverless.queue
 
+import ai.tock.serverless.ServerlessRequestHandler
 import ai.tock.shared.http.HttpMethod
 import ai.tock.shared.http.HttpRequest
 import ai.tock.shared.http.HttpResponse
@@ -147,6 +148,56 @@ class RequestQueueingTest {
         assertTrue(next.processMessage(message))
         assertTrue(next.processMessage(message))
         assertEquals(1, processed.size)
+    }
+
+    @Test
+    fun `GIVEN a delivery that outlasts its lease WHEN it fails THEN the lease of the next delivery is kept`() {
+        val store = InMemoryDeduplicationStore()
+        val message = queueing.message(QueuedRequest.of(webhook()))
+
+        fun delivery(
+            lease: Duration,
+            process: () -> Int,
+        ) = RequestQueueing({}, setOf("/whatsapp"), "a secret of the queue", deduplication = store, processingLease = lease, process = {
+            HttpResponse.status(process())
+        })
+        val second =
+            delivery(Duration.ofMinutes(1)) {
+                processed += webhook()
+                200
+            }
+        // the second delivery starts once the lease of the first one has expired, and is still running when it fails
+        val key = QueuedRequest.of(webhook()).deduplicationKey
+        val first =
+            delivery(Duration.ofMillis(100)) {
+                Thread.sleep(200)
+                assertEquals(DeduplicationStore.Status.ACQUIRED, store.acquire(key, "second", Duration.ofMinutes(1)))
+                500
+            }
+
+        assertFalse(first.processMessage(message))
+
+        assertFalse(second.processMessage(message), "the second delivery is still being processed")
+        assertEquals(0, processed.size)
+    }
+
+    @Test
+    fun `GIVEN the default settings WHEN a request is processed THEN its lease is longer than the maximum wait for its work`() {
+        val leases = mutableListOf<Duration>()
+        val delegate = InMemoryDeduplicationStore()
+        val store =
+            object : DeduplicationStore by delegate {
+                override fun acquire(
+                    key: String,
+                    owner: String,
+                    lease: Duration,
+                ): DeduplicationStore.Status = delegate.acquire(key, owner, lease).also { leases += lease }
+            }
+        val queueing = RequestQueueing({}, setOf("/whatsapp"), "a secret of the queue", deduplication = store, process = { HttpResponse.status(200) })
+
+        assertTrue(queueing.processMessage(queueing.message(QueuedRequest.of(webhook()))))
+
+        assertTrue(leases.single() >= Duration.ofMillis(ServerlessRequestHandler.workTimeoutMs).plusSeconds(30))
     }
 
     @Test
