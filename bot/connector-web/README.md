@@ -183,7 +183,7 @@ set the `tock_web_connector_merge_stream_response` optional property to `false` 
 #### Push messages
 
 When SSE is enabled, the web connector allows sending push messages through the
-[`notify` method](https://github.com/theopenconversationkit/tock/blob/master/bot/engine/src/main/kotlin/definition/DefinitionBuilders.kt).
+[`notify` method](https://github.com/theopenconversationkit/tock/blob/master/bot/engine-core/src/main/kotlin/definition/PushNotifications.kt).
 
 Note that unlike with messaging apps, there is absolutely no guarantee that a user receives the message,
 as they may have closed their browser since the last interaction. If they reopen the corresponding browsing tab,

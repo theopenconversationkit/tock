@@ -29,8 +29,8 @@ Quel que soit le canal d'entrée, tous les messages convergent vers le **même m
 ```
 
 Point de convergence : `TockConnectorController.handleAction(...)`
-(`bot/engine/src/main/kotlin/engine/TockConnectorController.kt`) qui appelle
-`Bot.handleAction(...)` (`bot/engine/src/main/kotlin/Bot.kt`). C'est là que se font :
+(`bot/engine-core/src/main/kotlin/engine/TockConnectorController.kt`) qui appelle
+`Bot.handleAction(...)` (`bot/engine-core/src/main/kotlin/engine/Bot.kt`). C'est là que se font :
 
 - le **parsing NLP** de la phrase (`nlp.parseSentence(...)`, `Bot.kt`),
 - la **résolution de la story** (`getStory(...)` → `botDefinition.findStoryDefinition(...)`),
@@ -138,11 +138,11 @@ lorsqu'aucune story configurée ne correspond.
 
 ### 4.1 Définition et déclenchement
 
-- `RAGStoryDefinition` (`bot/engine/src/main/kotlin/definition/RAGStoryDefinition.kt`) est une
+- `RAGStoryDefinition` (`bot/engine-core/src/main/kotlin/definition/RAGStoryDefinition.kt`) est une
   story dont le **starter intent est `Intent.unknown`** : elle **remplace la story de
   fallback** (`unknown`). Identifiant : `tock_rag_story`.
 - La décision d'aiguillage est dans `BotDefinition.findStoryDefinition(...)`
-  (`bot/engine/src/main/kotlin/definition/BotDefinition.kt`) :
+  (`bot/engine-core/src/main/kotlin/definition/BotDefinition.kt`) :
 
   ```kotlin
   else -> (if (ragConfiguration?.enabled == true) ragStory else null) ?: unknownStory
@@ -154,12 +154,12 @@ lorsqu'aucune story configurée ne correspond.
 - Il existe aussi une story dédiée `tock_ragexcluded_story` (intent `ragexcluded`) qui
   **court-circuite** le RAG pour renvoyer une réponse figée.
 - La configuration RAG est tenue à jour à chaud par
-  `BotRAGConfigurationMonitor` (`bot/engine/src/main/kotlin/engine/config/BotRAGConfigurationMonitor.kt`),
+  `BotRAGConfigurationMonitor` (`bot/engine-core/src/main/kotlin/engine/config/BotRAGConfigurationMonitor.kt`),
   qui recharge `ragConfiguration` depuis la base quand elle change.
 
 ### 4.2 Le handler RAG
 
-- `RAGAnswerHandler` (`bot/engine/src/main/kotlin/engine/config/RAGAnswerHandler.kt`),
+- `RAGAnswerHandler` (`bot/engine-core/src/main/kotlin/engine/config/RAGAnswerHandler.kt`),
   un `AbstractProactiveAnswerHandler`.
 - Son point d'entrée `handleProactiveAnswer(botBus)` (`RAGAnswerHandler.kt`) :
   1. enregistre une métrique `STORY_HANDLED`,
