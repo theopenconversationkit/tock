@@ -255,33 +255,43 @@ internal object ConfigurationRepository {
 
     fun initRepository(): Boolean =
         try {
-            refreshEntityTypes()
-            core.getBuiltInEntityTypes().forEach {
-                if (!entityTypeExists(it)) {
-                    try {
-                        logger.debug { "save built-in entity type $it" }
-                        val entityType = EntityTypeDefinition(it, "built-in entity $it")
-                        entityTypeDAO.save(entityType)
-                    } catch (e: Exception) {
-                        logger.warn("Fail to save built-in entity type $it", e)
-                    }
-                }
-            }
-            refreshEntityTypes()
-            refreshApplications()
-            refreshIntents()
-            entityTypeDAO.listenEntityTypeChanges { refreshEntityTypes() }
-            applicationDAO.listenApplicationDefinitionChanges { refreshApplications() }
-            intentDAO.listenIntentDefinitionChanges { refreshIntents() }
-            namespaceConfigurationDAO.listenNamespaceConfigurationChanges { refreshIntentsSharedByApplications() }
-
-            injector.provide<DictionaryRepository>().updateData(entityTypeDAO.getAllDictionaryData())
-            entityTypeDAO.listenDictionaryDataChanges {
-                injector.provide<DictionaryRepository>().updateData(entityTypeDAO.getAllDictionaryData())
-            }
-            entityTypes.isNotEmpty()
+            load()
+            hasEntityTypes()
         } catch (e: Exception) {
             logger.error(e)
             false
         }
+
+    fun hasEntityTypes(): Boolean = entityTypes.isNotEmpty()
+
+    /**
+     * Loads the configuration, then listens to its changes. The listeners are registered last: after a failure,
+     * nothing is listened yet, and the configuration can be loaded again.
+     */
+    fun load() {
+        refreshEntityTypes()
+        core.getBuiltInEntityTypes().forEach {
+            if (!entityTypeExists(it)) {
+                try {
+                    logger.debug { "save built-in entity type $it" }
+                    val entityType = EntityTypeDefinition(it, "built-in entity $it")
+                    entityTypeDAO.save(entityType)
+                } catch (e: Exception) {
+                    logger.warn("Fail to save built-in entity type $it", e)
+                }
+            }
+        }
+        refreshEntityTypes()
+        refreshApplications()
+        refreshIntents()
+        injector.provide<DictionaryRepository>().updateData(entityTypeDAO.getAllDictionaryData())
+
+        entityTypeDAO.listenEntityTypeChanges { refreshEntityTypes() }
+        applicationDAO.listenApplicationDefinitionChanges { refreshApplications() }
+        intentDAO.listenIntentDefinitionChanges { refreshIntents() }
+        namespaceConfigurationDAO.listenNamespaceConfigurationChanges { refreshIntentsSharedByApplications() }
+        entityTypeDAO.listenDictionaryDataChanges {
+            injector.provide<DictionaryRepository>().updateData(entityTypeDAO.getAllDictionaryData())
+        }
+    }
 }

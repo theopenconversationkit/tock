@@ -54,6 +54,37 @@ object ChangeChecks {
         checks.remove(name)
     }
 
+    /**
+     * Runs [load], and if it fails, runs it again at the next checks until it succeeds: the change that it applies,
+     * or the data that it loads at startup, would never be loaded otherwise.
+     *
+     * @return true if [load] has succeeded at once
+     */
+    fun runOrRetry(
+        name: String,
+        load: () -> Unit,
+    ): Boolean =
+        try {
+            load()
+            unregister(name)
+            true
+        } catch (e: Exception) {
+            logger.error(e) { "$name failed: retried at the next check" }
+            val lock = Any()
+            var loaded = false
+            register(name) {
+                synchronized(lock) {
+                    if (!loaded) {
+                        load()
+                        loaded = true
+                        logger.info { "$name succeeded" }
+                        unregister(name)
+                    }
+                }
+            }
+            false
+        }
+
     /** Prepares the registered checks, before the data is loaded. */
     fun prepareAll() = run("preparation") { it.prepare() }
 

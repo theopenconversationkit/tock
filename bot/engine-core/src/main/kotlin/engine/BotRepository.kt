@@ -65,6 +65,7 @@ import ai.tock.bot.engine.user.UserTimelineRuntimeDAO
 import ai.tock.nlp.api.client.NlpClient
 import ai.tock.shared.Executor
 import ai.tock.shared.InternalTockApi
+import ai.tock.shared.changes.ChangeChecks
 import ai.tock.shared.coroutines.ExperimentalTockCoroutines
 import ai.tock.shared.defaultLocale
 import ai.tock.shared.error
@@ -462,7 +463,8 @@ object BotRepository {
     fun findConnectorProvider(connectorType: ConnectorType): ConnectorProvider? = connectorProviders.firstOrNull { it.connectorType == connectorType }
 
     private fun checkAsyncBotConfigurations() {
-        executor.executeBlocking { checkBotConfigurations() }
+        // in the background: its listener does not see a failure, and the change would be lost
+        executor.executeBlocking { ChangeChecks.runOrRetry("bot configurations") { checkBotConfigurations() } }
     }
 
     /**

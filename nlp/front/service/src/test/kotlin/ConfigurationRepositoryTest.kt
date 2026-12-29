@@ -17,7 +17,10 @@
 package ai.tock.nlp.front.service
 
 import ai.tock.nlp.front.shared.config.EntityTypeDefinition
+import ai.tock.shared.changes.ChangeChecks
+import io.mockk.clearMocks
 import io.mockk.every
+import io.mockk.verify
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -53,6 +56,23 @@ class ConfigurationRepositoryTest : AbstractTest() {
 
             assertEquals("notPresent", ConfigurationRepository.entityTypeByName("notPresent")?.name)
         }
+    }
+
+    @Test
+    fun `GIVEN a storage unavailable at startup WHEN the next check runs THEN the configuration is loaded, and listened once`() {
+        every { context.entityTypeDefinitionDAO.getEntityTypes() } throws IllegalStateException("throttled")
+        every { context.applicationDefinitionDAO.getApplications() } returns listOf(app)
+        clearMocks(context.applicationDefinitionDAO, answers = false)
+
+        assertFalse(initializeRuntimeConfiguration())
+        ChangeChecks.runAll()
+        verify(exactly = 0) { context.applicationDefinitionDAO.listenApplicationDefinitionChanges(any()) }
+
+        every { context.entityTypeDefinitionDAO.getEntityTypes() } returns entityTypes
+        repeat(3) { ChangeChecks.runAll() }
+
+        assertTrue(ConfigurationRepository.entityTypeExists("present"))
+        verify(exactly = 1) { context.applicationDefinitionDAO.listenApplicationDefinitionChanges(any()) }
     }
 
     @Test

@@ -123,7 +123,7 @@ object ServerlessNlpLauncher {
         ChangeChecks.prepareAll()
         // false also when there is no entity type yet (no publication, no built-in entity evaluator): the errors are logged
         if (!initializeRuntimeConfiguration()) {
-            logger.warn { "the NLP configuration has no entity type, or cannot be loaded" }
+            logger.warn { "the NLP configuration has no entity type, or cannot be loaded: in this case, it is loaded again at the next requests" }
         }
         if ("nlp_api" !in ServerlessBotServer.serviceIdentifiers) {
             ServerlessBotServer.registerRoutes(

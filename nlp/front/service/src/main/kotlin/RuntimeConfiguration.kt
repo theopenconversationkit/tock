@@ -16,11 +16,16 @@
 
 package ai.tock.nlp.front.service
 
+import ai.tock.shared.changes.ChangeChecks
+
 /**
  * Loads the configuration cache of the parser (applications, intents, entity types, dictionaries) and listens to
  * its changes, from the runtime DAOs: the counterpart of `ApplicationConfiguration.initializeConfiguration` for a
  * process without the DAOs of the admin (a serverless one).
  *
- * @return false if the configuration cannot be loaded
+ * If it cannot be loaded (a storage unavailable for a moment), it is loaded again at the next [ChangeChecks], at the
+ * start of the requests of a serverless process.
+ *
+ * @return false if the configuration cannot be loaded yet, or has no entity type
  */
-fun initializeRuntimeConfiguration(): Boolean = ConfigurationRepository.initRepository()
+fun initializeRuntimeConfiguration(): Boolean = ChangeChecks.runOrRetry("NLP configuration") { ConfigurationRepository.load() } && ConfigurationRepository.hasEntityTypes()
