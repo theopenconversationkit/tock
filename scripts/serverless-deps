@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # (class of the jar, missing class): regular expressions
 ALLOWED = [
     # the Vert.x server of the bots, kept in the core for the signatures of the public API
-    (r"ai\.tock\.bot\.engine\.(BotRepository|BotServer|ConnectorController|TockConnectorController|VertxHealthchecks|WebSocketController)\b.*", r"(io\.vertx|ai\.tock\.shared\.vertx)\..*"),
+    (r"ai\.tock\.bot\.engine\.(BotRepository|BotServer|ConnectorController|TockConnectorController|VertxHealthchecks|VertxRoutesFallback|WebSocketController)\b.*", r"(io\.vertx|ai\.tock\.shared\.vertx)\..*"),
     (r"ai\.tock\.bot\.engine\.config\.UploadedFilesService\b.*", r"(io\.vertx|ai\.tock\.shared\.vertx)\..*"),
     (r"ai\.tock\.serverless\.ServerlessBotServer\b.*", r"io\.vertx\..*"),
     # ConnectorProvider.createRequestFilter: called by the Vert.x connectors only
