@@ -24,10 +24,12 @@ import ai.tock.bot.admin.bot.BotApplicationConfiguration
 import ai.tock.bot.admin.dialog.AnnotationReportQuery
 import ai.tock.bot.admin.dialog.DialogReportQuery
 import ai.tock.bot.admin.user.UserReportQuery
+import ai.tock.bot.connector.ConnectorMessage
 import ai.tock.bot.connector.ConnectorType
 import ai.tock.bot.definition.Intent
 import ai.tock.bot.definition.SimpleStoryHandlerBase
 import ai.tock.bot.definition.StoryDefinitionBase
+import ai.tock.bot.definition.story
 import ai.tock.bot.engine.BotBus
 import ai.tock.bot.engine.action.ActionMetadata
 import ai.tock.bot.engine.action.SendAttachment
@@ -66,6 +68,48 @@ import kotlin.test.assertTrue
  *
  */
 internal class UserTimelineMongoDAOTest : AbstractTest() {
+    data class CustomMessage(
+        val payload: String,
+    ) : ConnectorMessage {
+        override val connectorType: ConnectorType = ConnectorType("test")
+    }
+
+    @Test
+    fun `GIVEN a dialog too long WHEN it is split THEN the custom messages of its last actions follow`() =
+        runBlocking {
+            val user = PlayerId("split", PlayerType.user)
+            val bot = PlayerId("bot", PlayerType.bot)
+            val definition = story("split") {}
+            val story = Story(definition, definition.mainIntent())
+            story.actions += SendSentence(user, "app", bot, "hello")
+            story.actions += SendSentence(bot, "app", user, null, mutableListOf(CustomMessage("custom")))
+            val saved = UserTimeline(user, dialogs = mutableListOf(Dialog(setOf(user, bot), stories = mutableListOf(story))))
+            UserTimelineMongoDAO.save(saved, "namespace")
+
+            suspend fun messages(dialog: Dialog): List<ConnectorMessage> {
+                // the messages are saved in the background
+                repeat(50) {
+                    val messages = UserTimelineMongoDAO.loadConnectorMessage(story.actions[1].toActionId(), dialog.id)
+                    if (messages.isNotEmpty()) return messages
+                    delay(100)
+                }
+                return emptyList()
+            }
+            assertEquals(listOf<ConnectorMessage>(CustomMessage("custom")), messages(saved.dialogs.single()))
+
+            val timeline = UserTimelineMongoDAO.loadWithLastValidDialog("namespace", user, null) { definition }
+            val max = UserTimelineMongoDAO.maxActionsByDialog
+            UserTimelineMongoDAO.maxActionsByDialog = 1
+            try {
+                UserTimelineMongoDAO.save(timeline, "namespace")
+            } finally {
+                UserTimelineMongoDAO.maxActionsByDialog = max
+            }
+
+            assertEquals(2, timeline.dialogs.size)
+            assertEquals(listOf<ConnectorMessage>(CustomMessage("custom")), messages(timeline.dialogs.last()))
+        }
+
     @Test
     fun `getClientDialogs retrieves user timeline WHEN clientId is not null`() =
         runBlocking {
