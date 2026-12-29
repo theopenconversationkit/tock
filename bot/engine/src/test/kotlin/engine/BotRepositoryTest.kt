@@ -23,6 +23,7 @@ import ai.tock.bot.connector.ConnectorProvider
 import ai.tock.bot.connector.ConnectorType
 import ai.tock.bot.definition.BotDefinition
 import ai.tock.bot.definition.BotProvider
+import ai.tock.shared.changes.ChangeChecks
 import ai.tock.shared.defaultLocale
 import ai.tock.shared.mockedVertx
 import io.mockk.CapturingSlot
@@ -34,6 +35,8 @@ import io.mockk.verify
 import io.vertx.core.Future
 import io.vertx.core.internal.ContextInternal
 import io.vertx.ext.web.Router
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.litote.kmongo.toId
 import kotlin.test.assertEquals
@@ -42,6 +45,69 @@ import kotlin.test.assertEquals
  *
  */
 internal class BotRepositoryTest : BotEngineTest() {
+    @BeforeEach
+    fun retryAtOnce() {
+        System.setProperty("tock_change_retry_interval_ms", "0")
+    }
+
+    @AfterEach
+    fun cleanupRetry() {
+        System.clearProperty("tock_change_retry_interval_ms")
+        ChangeChecks.unregister("bot configurations")
+    }
+
+    private fun registerTestBot(connector: Connector): BotApplicationConfiguration {
+        val type = ConnectorType("test")
+        BotRepository.registerConnectorProvider(
+            object : ConnectorProvider {
+                override val connectorType: ConnectorType = type
+
+                override fun connector(connectorConfiguration: ConnectorConfiguration): Connector = connector
+            },
+        )
+        BotRepository.registerBotProvider(
+            object : BotProvider {
+                override fun botDefinition(): BotDefinition = botDefinition
+            },
+        )
+        every { botConfDAO.save(any<BotApplicationConfiguration>()) } answers { firstArg() }
+        return BotApplicationConfiguration(type.id, botDefinition.botId, botDefinition.namespace, botDefinition.nlpModelName, type)
+    }
+
+    @Test
+    fun `GIVEN configurations that cannot be read at startup WHEN the changes are checked THEN the bots are installed, once`() {
+        val connector: Connector = mockk(relaxed = true)
+        val configuration = registerTestBot(connector)
+        every { botConfDAO.getConfigurations() } throws IllegalStateException("throttled")
+
+        BotRepository.installBots(emptyList())
+        ChangeChecks.runAll()
+        verify(exactly = 0) { connector.register(any()) }
+
+        every { botConfDAO.getConfigurations() } returns listOf(configuration)
+        repeat(3) { ChangeChecks.runAll() }
+        verify(exactly = 1) { connector.register(any()) }
+    }
+
+    @Test
+    fun `GIVEN a configuration that cannot be installed WHEN the changes are checked THEN it is installed, and the others are kept`() {
+        val connector: Connector = mockk(relaxed = true)
+        val configuration = registerTestBot(connector)
+        val other = configuration.copy(applicationId = "other", path = "/other", _id = "other".toId())
+        every { botConfDAO.getConfigurations() } returns listOf(configuration, other)
+        every { botConfDAO.save(match<BotApplicationConfiguration> { it.applicationId == "other" }) } throws IllegalStateException("throttled")
+
+        BotRepository.installBots(emptyList())
+        verify(exactly = 1) { connector.register(any()) }
+
+        every { botConfDAO.save(any<BotApplicationConfiguration>()) } answers { firstArg() }
+        repeat(3) { ChangeChecks.runAll() }
+
+        // the failed one, once: its connector was not registered the first time
+        verify(exactly = 2) { connector.register(any()) }
+        verify(exactly = 2) { botConfDAO.save(match<BotApplicationConfiguration> { it.applicationId == "other" }) }
+    }
+
     @Test
     fun `installBots calls nlpClient#createApplication`() {
         BotRepository.registerBotProvider(

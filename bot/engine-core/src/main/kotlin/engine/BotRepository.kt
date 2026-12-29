@@ -416,11 +416,9 @@ object BotRepository {
         }
 
         // load configurations
-        try {
-            checkBotConfigurations(startup = true)
-        } catch (e: Exception) {
-            logger.error(e)
-        }
+        var startup = true
+        // a retry is not at startup anymore: it configures the server itself
+        ChangeChecks.runOrRetry(BOT_CONFIGURATIONS_CHECK) { loadBotConfigurations(startup.also { startup = false }) }
 
         // register services
         routerHandlers.forEachIndexed { index, handler ->
@@ -464,14 +462,29 @@ object BotRepository {
 
     private fun checkAsyncBotConfigurations() {
         // in the background: its listener does not see a failure, and the change would be lost
-        executor.executeBlocking { ChangeChecks.runOrRetry("bot configurations") { checkBotConfigurations() } }
+        executor.executeBlocking { ChangeChecks.runOrRetry(BOT_CONFIGURATIONS_CHECK) { loadBotConfigurations() } }
+    }
+
+    private const val BOT_CONFIGURATIONS_CHECK = "bot configurations"
+
+    /** Checks the configurations, and fails if some of them are not installed: the others are. */
+    private fun loadBotConfigurations(startup: Boolean = false) {
+        val failed = synchronizeBotConfigurations(startup)
+        check(failed.isEmpty()) { "bot configurations not installed: ${failed.map { "${it.namespace}/${it.applicationId}" }}" }
     }
 
     /**
      * Checks that configurations are synchronized with the database.
      */
-    @Synchronized
     fun checkBotConfigurations(startup: Boolean = false) {
+        synchronizeBotConfigurations(startup)
+    }
+
+    /** Returns the configurations that could not be installed. */
+    @Synchronized
+    private fun synchronizeBotConfigurations(startup: Boolean): List<BotApplicationConfiguration> {
+        val failed = mutableListOf<BotApplicationConfiguration>()
+        val failedProviders = mutableSetOf<BotProvider>()
         logger.debug { "check configurations" }
         // the application definition cache
         val botConfigurationsCache = mutableSetOf<BotConfiguration>()
@@ -529,6 +542,8 @@ object BotRepository {
                         }
                     } catch (e: Throwable) {
                         logger.error(e)
+                        failed += c
+                        failedProviders += provider
                     }
                 } else {
                     logger.trace { "not valid namespace for bot ${c.botId} - installation skipped" }
@@ -543,14 +558,15 @@ object BotRepository {
             }
         }
 
-        // updates of all bot providers are now ok
-        botProviders.values.forEach { it.configurationUpdated = false }
+        // updates of the bot providers are now ok, except the failed ones
+        botProviders.values.forEach { it.configurationUpdated = it in failedProviders && it.configurationUpdated }
 
         if (!startup) {
             // register new confs
             server.configure()
         }
         logger.debug { "end check configurations" }
+        return failed
     }
 
     private fun createBot(
