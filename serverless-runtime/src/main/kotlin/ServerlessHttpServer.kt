@@ -22,6 +22,9 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import mu.KotlinLogging
+import java.io.FilterOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -75,14 +78,20 @@ class ServerlessHttpServer(
             if (stream != null) {
                 // chunked: each chunk is flushed, the server-sent events reach the client at once
                 exchange.sendResponseHeaders(response.status, 0)
-                exchange.responseBody.use { output ->
+                val output = InterruptibleOutputStream(exchange.responseBody)
+                exchange.setStreams(null, output)
+                try {
                     runBlocking {
                         stream { chunk ->
                             output.write(chunk)
                             output.flush()
                         }
                     }
+                } catch (t: Throwable) {
+                    output.interrupted = true
+                    throw t
                 }
+                output.close()
             } else if (response.body.isEmpty()) {
                 exchange.sendResponseHeaders(response.status, -1)
             } else {
@@ -94,6 +103,27 @@ class ServerlessHttpServer(
             runCatching { exchange.sendResponseHeaders(500, -1) }
         } finally {
             exchange.close()
+        }
+    }
+
+    /**
+     * The body of a streamed response. The JDK server ends the body when it closes the exchange, and the client would
+     * take an [interrupted] response for a complete one: an error at this time makes the server close the connection instead.
+     */
+    private class InterruptibleOutputStream(
+        output: OutputStream,
+    ) : FilterOutputStream(output) {
+        var interrupted = false
+
+        override fun write(
+            b: ByteArray,
+            off: Int,
+            len: Int,
+        ) = out.write(b, off, len)
+
+        override fun close() {
+            if (interrupted) throw IOException("interrupted response")
+            super.close()
         }
     }
 

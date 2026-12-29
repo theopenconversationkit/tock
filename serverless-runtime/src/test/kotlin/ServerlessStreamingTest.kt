@@ -28,12 +28,16 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import java.io.IOException
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse.BodyHandlers
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /** A streamed response of the serverless runtime: the chunks reach the client at once, the work is awaited at the end. */
@@ -41,6 +45,8 @@ import kotlin.test.assertTrue
 class ServerlessStreamingTest {
     private lateinit var server: ServerlessHttpServer
     private val workDone = AtomicBoolean()
+    private val firstChunkRead = CountDownLatch(1)
+    private val firstChunkReadBeforeSecond = AtomicBoolean()
 
     @BeforeAll
     fun start() {
@@ -54,12 +60,19 @@ class ServerlessStreamingTest {
                     response.startStream(prelude = "first\n")
                     // the work of the request feeds the stream, then goes on after its end
                     injector.provide<Executor>().executeBlocking {
-                        Thread.sleep(500)
+                        // the second chunk is written once the client has read the first one
+                        firstChunkReadBeforeSecond.set(firstChunkRead.await(10, TimeUnit.SECONDS))
                         response.write("second\n")
                         response.close()
                         Thread.sleep(300)
                         workDone.set(true)
                     }
+                    response.await()
+                }
+                get("/failure") {
+                    val response = DeferredHttpResponse()
+                    response.startStream(prelude = "first\n")
+                    injector.provide<Executor>().executeBlocking { response.fail(IllegalStateException("the bot fails")) }
                     response.await()
                 }
             },
@@ -74,17 +87,25 @@ class ServerlessStreamingTest {
     }
 
     @Test
+    fun `GIVEN a stream that fails WHEN it is read THEN the response is interrupted rather than ended normally`() {
+        val response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI("http://localhost:${server.port}/failure")).build(), BodyHandlers.ofInputStream())
+        val reader = response.body().bufferedReader()
+
+        assertEquals("first", reader.readLine())
+        assertFailsWith<IOException> { reader.readLine() }
+    }
+
+    @Test
     fun `GIVEN a streamed response WHEN it is read THEN the first chunk comes at once, and the response ends after the work`() {
-        val start = System.currentTimeMillis()
         val response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI("http://localhost:${server.port}/stream")).build(), BodyHandlers.ofInputStream())
         val reader = response.body().bufferedReader()
 
         assertEquals("first", reader.readLine())
-        val first = System.currentTimeMillis() - start
+        firstChunkRead.countDown()
         assertEquals("second", reader.readLine())
         assertEquals(null, reader.readLine())
 
-        assertTrue(first < 400, "first chunk after $first ms")
+        assertTrue(firstChunkReadBeforeSecond.get(), "the first chunk reaches the client before the second one is written")
         assertTrue(workDone.get(), "the response ends once the work of the request is done")
     }
 }
