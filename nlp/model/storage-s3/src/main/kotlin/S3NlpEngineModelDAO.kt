@@ -57,7 +57,10 @@ internal class S3NlpEngineModelDAO(
         internal const val INTENT_FOLDER = "intent/"
         internal const val ENTITY_FOLDER = "entity/"
 
-        /** The NLP configuration of each model, at `<prefix>configuration/intent/<key id>`... */
+        /**
+         * The NLP configuration of each model, at `<prefix>configuration/intent/<key id>@<update date of the model>`: a
+         * model is always read with its own configuration, even if the upload of the next one fails.
+         */
         internal const val CONFIGURATION_FOLDER = "configuration/"
     }
 
@@ -79,7 +82,20 @@ internal class S3NlpEngineModelDAO(
 
         fun path(key: ClassifierContextKey): String = folder + key.id()
 
-        fun configurationPath(id: String): String = CONFIGURATION_FOLDER + folder + id
+        private fun configurationPath(
+            id: String,
+            date: Instant,
+        ): String = "$CONFIGURATION_FOLDER$folder$id@${date.toEpochMilli()}"
+
+        /** The paths of the stored configurations, by key id. */
+        private fun configurationPaths(pathPrefix: String = ""): Map<String, List<String>> =
+            bucket
+                .list(CONFIGURATION_FOLDER + folder + pathPrefix)
+                .map { bucket.path(it) }
+                .toList()
+                .groupBy { it.removePrefix(CONFIGURATION_FOLDER + folder).substringBeforeLast('@') }
+
+        private fun configurationPaths(key: ClassifierContextKey): List<String> = configurationPaths("${key.id()}@")[key.id()] ?: emptyList()
 
         fun save(
             key: ClassifierContextKey,
@@ -91,9 +107,12 @@ internal class S3NlpEngineModelDAO(
                 Files.newOutputStream(file).use { stream.copyTo(it) }
                 // the precision of the metadata: the configuration is read with the date the runtimes read
                 val date = Instant.now().truncatedTo(ChronoUnit.MILLIS)
+                val previous = lastUpdate(key)
                 // the configuration first: the runtimes load both of them when they see the new model
                 saveConfiguration(key, date)
                 bucket.put(path(key), file, "application/octet-stream", mapOf(UPDATE_DATE_METADATA to date.toEpochMilli().toString()))
+                // a runtime may be loading the previous model
+                deleteConfigurationsExcept(key, listOfNotNull(date, previous))
             } finally {
                 Files.deleteIfExists(file)
             }
@@ -109,13 +128,22 @@ internal class S3NlpEngineModelDAO(
         ) {
             try {
                 val configuration = configurationDAO().loadLastConfiguration(key.applicationName, key.engineType, date)
-                if (configuration == null) {
-                    bucket.delete(configurationPath(key.id()))
-                } else {
-                    bucket.put(configurationPath(key.id()), mapper.writeValueAsBytes(configuration), "application/json")
+                if (configuration != null) {
+                    bucket.put(configurationPath(key.id(), date), mapper.writeValueAsBytes(configuration), "application/json")
                 }
             } catch (e: Exception) {
                 logger.error(e) { "the NLP configuration of the model $key is not stored: the runtimes read it from the configuration DAO" }
+            }
+        }
+
+        private fun deleteConfigurationsExcept(
+            key: ClassifierContextKey,
+            dates: List<Instant>,
+        ) {
+            try {
+                bucket.delete(configurationPaths(key) - dates.map { configurationPath(key.id(), it) }.toSet())
+            } catch (e: Exception) {
+                logger.warn(e) { "the previous NLP configurations of the model $key are not deleted: they are not read anymore" }
             }
         }
 
@@ -124,7 +152,7 @@ internal class S3NlpEngineModelDAO(
             key: ClassifierContextKey,
             date: Instant,
         ): NlpApplicationConfiguration? =
-            bucket.getBytes(configurationPath(key.id()))?.let { mapper.readValue<NlpApplicationConfiguration>(it) }
+            bucket.getBytes(configurationPath(key.id(), date))?.let { mapper.readValue<NlpApplicationConfiguration>(it) }
                 ?: try {
                     configurationDAO().loadLastConfiguration(key.applicationName, key.engineType, date)
                 } catch (e: Exception) {
@@ -146,14 +174,14 @@ internal class S3NlpEngineModelDAO(
 
         fun delete(key: ClassifierContextKey) {
             logger.debug { "remove model $key" }
-            bucket.delete(listOf(path(key), configurationPath(key.id())))
+            bucket.delete(configurationPaths(key) + path(key))
         }
 
         fun deleteNotIn(keys: List<ClassifierContextKey>) {
             val ids = keys.map { it.id() }.toSet()
             val removed = ids().keys.filterNot { ids.contains(it) }
             logger.debug { "remove models $removed" }
-            bucket.delete(removed.flatMap { listOf(folder + it, configurationPath(it)) })
+            bucket.delete(removed.map { folder + it } + configurationPaths().filterKeys { it !in ids }.values.flatten())
         }
 
         /**

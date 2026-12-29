@@ -30,7 +30,9 @@ import io.mockk.mockk
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import software.amazon.awssdk.services.s3.S3Client
+import software.amazon.awssdk.services.s3.model.PutObjectRequest
 import java.io.InputStream
+import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.time.Duration
 import java.time.Instant
@@ -38,8 +40,10 @@ import java.util.Locale
 import java.util.Properties
 import java.util.Random
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.function.Consumer
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -221,6 +225,47 @@ internal class S3NlpEngineModelDAOTest {
     }
 
     @Test
+    fun `GIVEN a model whose upload fails WHEN a runtime loads the previous one THEN it has its own configuration, and the old configurations are deleted`() {
+        fun configuration(cutoff: String) = NlpApplicationConfiguration(intentConfiguration = NlpModelConfiguration(Properties().apply { setProperty("cutoff", cutoff) }))
+        every { configurationDAO.loadLastConfiguration(any(), any(), any()) } returns configuration("1")
+        dao.saveIntentModel(intentKey, "v1".byteInputStream())
+        val failing =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(S3Client::class.java)) { _, method, args ->
+                check(method.name != "putObject" || !uploadsModel(args[0])) { "network error" }
+                try {
+                    method.invoke(S3TestServer.client, *args.orEmpty())
+                } catch (e: InvocationTargetException) {
+                    throw e.targetException
+                }
+            } as S3Client
+        val worker = S3NlpEngineModelDAO(S3Bucket(S3TestServer.BUCKET, "test/models", failing), Duration.ofSeconds(42), { configurationDAO }, { _, _ -> })
+        every { configurationDAO.loadLastConfiguration(any(), any(), any()) } returns configuration("2")
+
+        assertFailsWith<IllegalStateException> { worker.saveIntentModel(intentKey, "v2".byteInputStream()) }
+
+        val runtime = S3NlpEngineModelDAO(bucket, Duration.ofSeconds(42), { error("no configuration DAO in the runtime") }, { _, _ -> })
+        val loaded = assertNotNull(runtime.getIntentModelInputStream(intentKey))
+        assertEquals("v1", loaded.inputStream.text())
+        assertEquals(configuration("1"), loaded.configuration)
+
+        // the configurations of the current and of the previous models are kept
+        repeat(3) { dao.saveIntentModel(intentKey, "v3".byteInputStream()) }
+        assertEquals(2, bucket.list("configuration/").count())
+        assertEquals(configuration("2"), runtime.getIntentModelInputStream(intentKey)?.also { it.inputStream.close() }?.configuration)
+        dao.deleteIntentModelsNotIn(emptyList())
+        assertEquals(0, bucket.list().count())
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun uploadsModel(request: Any): Boolean =
+        PutObjectRequest
+            .builder()
+            .also { (request as Consumer<PutObjectRequest.Builder>).accept(it) }
+            .build()
+            .key()
+            .startsWith("test/models/intent/")
+
+    @Test
     fun `GIVEN a process frozen between its requests WHEN a model changes THEN the next request start notifies the listeners`() {
         // the periodic task never runs: only the checks at the start of the requests
         val frozen = S3NlpEngineModelDAO(bucket, Duration.ZERO, { configurationDAO }, { _, _ -> })
@@ -259,7 +304,7 @@ internal class S3NlpEngineModelDAOTest {
         dao.saveIntentModel(intentKey, "model".byteInputStream())
 
         assertEquals(
-            listOf("test/models/configuration/intent/${intentKey.id()}", "test/models/intent/${intentKey.id()}"),
+            listOf("test/models/configuration/intent/${intentKey.id()}@${dao.getIntentModelLastUpdate(intentKey)!!.toEpochMilli()}", "test/models/intent/${intentKey.id()}"),
             bucket.list().map { it.key() }.toList(),
         )
     }
