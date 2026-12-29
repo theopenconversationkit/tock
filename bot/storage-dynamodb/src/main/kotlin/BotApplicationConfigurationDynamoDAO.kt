@@ -25,9 +25,7 @@ import org.litote.kmongo.Id
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue
 import software.amazon.awssdk.services.dynamodb.model.Delete
 import software.amazon.awssdk.services.dynamodb.model.Put
-import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity
 import software.amazon.awssdk.services.dynamodb.model.TransactWriteItem
-import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException
 
 /**
  * Tier 1 (configuration) pattern: little data, read by application.
@@ -109,13 +107,10 @@ object BotApplicationConfigurationDynamoDAO : BotApplicationConfigurationRuntime
                                 .build(),
                         ).build()
                 }
-        try {
-            DynamoStore.client
-                .transactWriteItems { it.transactItems(items).returnConsumedCapacity(ReturnConsumedCapacity.TOTAL) }
-                .also { DynamoStore.recordWrite(it.consumedCapacity()) }
-        } catch (e: TransactionCanceledException) {
-            // same behaviour as the Mongo DAO on a unique index violation: log and return the configuration
-            logger.error(e) { "unique constraint violated for $conf" }
+        // same behaviour as the Mongo DAO on a unique index violation: log and return the configuration. The other failures
+        // (throttling, conflict) are thrown.
+        if (!DynamoStore.transactWrite(items)) {
+            logger.error { "unique constraint violated for $conf" }
         }
         return conf
     }

@@ -32,11 +32,18 @@ import ai.tock.bot.engine.user.UserTimeline
 import ai.tock.shared.bytecode.BytecodeDependencies
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.litote.kmongo.newId
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue
+import software.amazon.awssdk.services.dynamodb.model.CancellationReason
+import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException
+import java.lang.reflect.Proxy
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -202,6 +209,32 @@ class DynamoStorageTest {
                 .first()
                 .playerId,
         )
+    }
+
+    @Test
+    fun `GIVEN a throttled table WHEN a configuration is saved THEN the failure is thrown, unlike a unique constraint violation`() {
+        val configuration = BotApplicationConfiguration("throttled", "bot", "app", "bot", ConnectorType("test"), path = "/throttled")
+        val client = DynamoStore.client
+        val throttled =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(DynamoDbClient::class.java)) { _, method, args ->
+                if (method.name == "transactWriteItems") {
+                    val reason = CancellationReason.builder().code("ThrottlingError").build()
+                    throw TransactionCanceledException.builder().cancellationReasons(reason).build()
+                }
+                method.invoke(client, *args.orEmpty())
+            } as DynamoDbClient
+        mockkObject(DynamoStore)
+        try {
+            every { DynamoStore.client } returns throttled
+            assertFailsWith<TransactionCanceledException> { BotApplicationConfigurationDynamoDAO.save(configuration) }
+        } finally {
+            unmockkObject(DynamoStore)
+        }
+
+        // the path is unique
+        BotApplicationConfigurationDynamoDAO.save(configuration)
+        BotApplicationConfigurationDynamoDAO.save(configuration.copy(applicationId = "same_path", _id = newId()))
+        assertTrue(BotApplicationConfigurationDynamoDAO.getConfigurations().none { it.applicationId == "same_path" })
     }
 
     @Test
