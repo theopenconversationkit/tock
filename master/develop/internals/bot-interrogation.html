@@ -4905,8 +4905,8 @@ the focus on the <strong>RAG story</strong>, and the difference between the <str
                  └─────────────────────────────────────────────┘
 </code></pre></div>
 <p>Convergence point: <code>TockConnectorController.handleAction(...)</code>
-(<code>bot/engine/src/main/kotlin/engine/TockConnectorController.kt</code>), which calls
-<code>Bot.handleAction(...)</code> (<code>bot/engine/src/main/kotlin/Bot.kt</code>). This is where the following happens:</p>
+(<code>bot/engine-core/src/main/kotlin/engine/TockConnectorController.kt</code>), which calls
+<code>Bot.handleAction(...)</code> (<code>bot/engine-core/src/main/kotlin/engine/Bot.kt</code>). This is where the following happens:</p>
 <ul>
 <li><strong>NLP parsing</strong> of the sentence (<code>nlp.parseSentence(...)</code>, <code>Bot.kt</code>),</li>
 <li><strong>story resolution</strong> (<code>getStory(...)</code> → <code>botDefinition.findStoryDefinition(...)</code>),</li>
@@ -5024,11 +5024,11 @@ specific <code>ConnectorCallback</code> → <code>controller.handle(...)</code>.
 <p>The RAG story answers with <strong>AI generation</strong> (LLM + document search) when no configured story matches.</p>
 <h3 id="41-definition-and-trigger">4.1 Definition and trigger</h3>
 <ul>
-<li><code>RAGStoryDefinition</code> (<code>bot/engine/src/main/kotlin/definition/RAGStoryDefinition.kt</code>) is a
+<li><code>RAGStoryDefinition</code> (<code>bot/engine-core/src/main/kotlin/definition/RAGStoryDefinition.kt</code>) is a
   story whose <strong>starter intent is <code>Intent.unknown</code></strong>: it <strong>replaces the fallback story</strong>
   (<code>unknown</code>). Identifier: <code>tock_rag_story</code>.</li>
 <li>The routing decision is in <code>BotDefinition.findStoryDefinition(...)</code>
-  (<code>bot/engine/src/main/kotlin/definition/BotDefinition.kt</code>):</li>
+  (<code>bot/engine-core/src/main/kotlin/definition/BotDefinition.kt</code>):</li>
 </ul>
 <div class="highlight"><pre><span></span><code><span class="k">else</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="p">(</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ragConfiguration</span><span class="o">?.</span><span class="na">enabled</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span><span class="w"> </span><span class="n">ragStory</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="n">unknownStory</span>
 </code></pre></div>
@@ -5038,11 +5038,11 @@ specific <code>ConnectorCallback</code> → <code>controller.handle(...)</code>.
 - There is also a dedicated story <code>tock_ragexcluded_story</code> (intent <code>ragexcluded</code>) that
   <strong>short-circuits</strong> RAG to return a fixed answer.
 - The RAG configuration is kept up to date at runtime by
-  <code>BotRAGConfigurationMonitor</code> (<code>bot/engine/src/main/kotlin/engine/config/BotRAGConfigurationMonitor.kt</code>),
+  <code>BotRAGConfigurationMonitor</code> (<code>bot/engine-core/src/main/kotlin/engine/config/BotRAGConfigurationMonitor.kt</code>),
   which reloads <code>ragConfiguration</code> from the database when it changes.</p>
 <h3 id="42-the-rag-handler">4.2 The RAG handler</h3>
 <ul>
-<li><code>RAGAnswerHandler</code> (<code>bot/engine/src/main/kotlin/engine/config/RAGAnswerHandler.kt</code>),
+<li><code>RAGAnswerHandler</code> (<code>bot/engine-core/src/main/kotlin/engine/config/RAGAnswerHandler.kt</code>),
   an <code>AbstractProactiveAnswerHandler</code>.</li>
 <li>Its entry point <code>handleProactiveAnswer(botBus)</code> (<code>RAGAnswerHandler.kt</code>):</li>
 <li>records a <code>STORY_HANDLED</code> metric,</li>
@@ -5619,7 +5619,7 @@ a classic buffered JSON response.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 15, 2026 13:43:46 UTC">December 15, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 29, 2026 17:04:34 UTC">December 29, 2026</span>
   </span>
 
     
