@@ -74,7 +74,8 @@ object DynamoUserLock : LeasedUserLock() {
     ): Boolean =
         try {
             val now = Instant.now()
-            val condition = "attribute_not_exists(#pk) OR #locked = :false OR #date < :limit"
+            // its own lease is accepted: the SDK sends the write again if its response is lost
+            val condition = "attribute_not_exists(#pk) OR #locked = :false OR #date < :limit" + if (lockId == null) "" else " OR #lockId = :id"
             conditionalWrite {
                 client
                     .putItem {
@@ -86,7 +87,7 @@ object DynamoUserLock : LeasedUserLock() {
                                     listOfNotNull(lockId?.let { id -> LOCK_ID to s(id) }),
                             ).conditionExpression(condition)
                             .expressionAttributeNames(namesOf(condition))
-                            .expressionAttributeValues(mapOf(":false" to bool(false), ":limit" to n(now.toEpochMilli() - lockTimeout)))
+                            .expressionAttributeValues(mapOf(":false" to bool(false), ":limit" to n(now.toEpochMilli() - lockTimeout)) + listOfNotNull(lockId?.let { id -> ":id" to s(id) }))
                             .returnConsumedCapacity(ReturnConsumedCapacity.TOTAL)
                     }.also { DynamoStore.recordWrite(it.consumedCapacity()) }
             }.also { if (!it) logger.debug { "lock for user $userId already taken" } }

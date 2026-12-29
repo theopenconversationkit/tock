@@ -18,6 +18,9 @@ package ai.tock.storage.dynamodb
 
 import ai.tock.bot.engine.user.LockLostException
 import ai.tock.bot.engine.user.PlayerId
+import io.mockk.every
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
@@ -28,6 +31,9 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -65,6 +71,27 @@ class DynamoUserLockTest {
             assertFalse(DynamoUserLock.tryLock(userId))
             DynamoUserLock.releaseLock(userId)
             assertTrue(DynamoUserLock.tryLock(userId))
+        }
+    }
+
+    @Test
+    fun `GIVEN a write whose response is lost WHEN the SDK sends it again THEN the lock is taken`() {
+        val client = DynamoStore.client
+        val retrying =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(DynamoDbClient::class.java)) { _, method, args ->
+                try {
+                    if (method.name == "putItem") method.invoke(client, *args)
+                    method.invoke(client, *args.orEmpty())
+                } catch (e: InvocationTargetException) {
+                    throw e.targetException
+                }
+            } as DynamoDbClient
+        mockkObject(DynamoStore)
+        try {
+            every { DynamoStore.client } returns retrying
+            assertEquals("done", runBlocking { DynamoUserLock.withLock(userId) { "done" } })
+        } finally {
+            unmockkObject(DynamoStore)
         }
     }
 

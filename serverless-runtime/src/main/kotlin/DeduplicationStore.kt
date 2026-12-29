@@ -40,7 +40,7 @@ interface DeduplicationStore {
 
     /**
      * Takes the lease of [key] for [lease], unless it is held by another delivery or [key] is already processed.
-     * The [owner] identifies this delivery: it releases its own lease only.
+     * The [owner] identifies this delivery: it releases its own lease only, and may take it again.
      */
     fun acquire(
         key: String,
@@ -87,6 +87,7 @@ class InMemoryDeduplicationStore : DeduplicationStore {
         return when {
             existing == null -> DeduplicationStore.Status.ACQUIRED
             existing.owner == null -> DeduplicationStore.Status.PROCESSED
+            existing.owner == owner -> DeduplicationStore.Status.ACQUIRED
             else -> DeduplicationStore.Status.IN_PROGRESS
         }
     }

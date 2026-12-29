@@ -62,7 +62,14 @@ class DynamoDeduplicationStore(
             }
             DeduplicationStore.Status.ACQUIRED
         } catch (e: ConditionalCheckFailedException) {
-            if (e.item()?.get(PROCESSED)?.bool() == true) DeduplicationStore.Status.PROCESSED else DeduplicationStore.Status.IN_PROGRESS
+            when {
+                e.item()?.get(PROCESSED)?.bool() == true -> DeduplicationStore.Status.PROCESSED
+
+                // the response of the first write was lost, and the SDK has sent it again
+                e.item()?.get(OWNER)?.s() == owner -> DeduplicationStore.Status.ACQUIRED
+
+                else -> DeduplicationStore.Status.IN_PROGRESS
+            }
         }
     }
 

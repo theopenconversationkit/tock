@@ -55,9 +55,18 @@ class DynamoDeduplicationStoreTest {
     fun `GIVEN a key being processed WHEN it is acquired again THEN it is in progress until it is released`() {
         val key = newKey()
         assertEquals(Status.ACQUIRED, store.acquire(key, "delivery", Duration.ofHours(1)))
-        assertEquals(Status.IN_PROGRESS, store.acquire(key, "delivery", Duration.ofHours(1)))
+        assertEquals(Status.IN_PROGRESS, store.acquire(key, "other", Duration.ofHours(1)))
         store.release(key, "delivery")
         assertEquals(Status.ACQUIRED, store.acquire(key, "delivery", Duration.ofHours(1)))
+    }
+
+    @Test
+    fun `GIVEN a write whose response is lost WHEN the SDK sends it again THEN the key is acquired`() {
+        val key = newKey()
+        assertEquals(Status.ACQUIRED, store.acquire(key, "delivery", Duration.ofHours(1)))
+        assertEquals(Status.ACQUIRED, store.acquire(key, "delivery", Duration.ofHours(1)))
+        store.markProcessed(key, Duration.ofHours(1))
+        assertEquals(Status.PROCESSED, store.acquire(key, "delivery", Duration.ofHours(1)))
     }
 
     @Test
