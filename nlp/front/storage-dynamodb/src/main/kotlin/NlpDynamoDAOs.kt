@@ -56,10 +56,11 @@ import software.amazon.awssdk.services.dynamodb.model.AttributeValue
 import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException
 import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity
 import software.amazon.awssdk.services.dynamodb.model.ScanRequest
+import java.security.MessageDigest
 import java.time.Instant
+import java.util.HexFormat
 import java.util.Locale
 import java.util.UUID
-import kotlin.math.min
 
 private val logger = KotlinLogging.logger {}
 
@@ -148,8 +149,9 @@ object NamespaceConfigurationDynamoDAO : NamespaceConfigurationRuntimeDAO {
 
 /**
  * The sentences of an application and a language, in the partition `SENT#<applicationId>#<language>` of the
- * sentence table, by text (the Mongo unique index is text + language + application). The normalized text is the
- * key of the index `gsi1`, for the exact search of the applications that normalize the texts.
+ * sentence table, by text (the Mongo unique index is text + language + application). The hash of the normalized text
+ * is the key of the index `gsi1`, for the exact search of the applications that normalize the texts. DynamoDB limits
+ * the size of the keys (2048 bytes for a partition key, 1024 for a sort key): the long texts are hashed too.
  *
  * Only the exact search of the parser runs on DynamoDB: the search of the Studio stays in the admin, on MongoDB.
  * The unknown counter is an attribute incremented by an atomic `ADD`, replicated as increments.
@@ -169,7 +171,12 @@ object ClassifiedSentenceDynamoDAO : ClassifiedSentenceRuntimeDAO {
         val sk: String,
     )
 
-    private fun textKey(text: String): String = if (text.length > 512) text.substring(0, min(512, text.length)) else text
+    private const val MAX_SORT_KEY_BYTES = 1024
+
+    /** The text, or its start and its hash if it is too long for a sort key. */
+    private fun textKey(text: String): String = if (text.toByteArray().size <= MAX_SORT_KEY_BYTES) text else "${text.take(200)}#${sha256(text)}"
+
+    private fun sha256(text: String): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.toByteArray()))
 
     private fun pk(
         applicationId: Id<ApplicationDefinition>,
@@ -180,7 +187,7 @@ object ClassifiedSentenceDynamoDAO : ClassifiedSentenceRuntimeDAO {
         applicationId: Id<ApplicationDefinition>,
         language: Locale,
         text: String,
-    ) = "SENTN#$applicationId#$language#${text.normalize(language)}"
+    ) = "SENTN#$applicationId#$language#${sha256(text.normalize(language))}"
 
     fun keyOf(sentence: ClassifiedSentence): SentenceKey = SentenceKey(pk(sentence.applicationId, sentence.language), textKey(sentence.text))
 

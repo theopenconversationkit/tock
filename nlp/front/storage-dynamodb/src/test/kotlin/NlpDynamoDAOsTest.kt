@@ -151,6 +151,31 @@ class NlpDynamoDAOsTest {
     }
 
     @Test
+    fun `GIVEN texts longer than the keys of DynamoDB WHEN they are saved and searched THEN they are found, and not confused`() {
+        // 3 bytes by character: more than 1024 bytes with less than 512 characters, and more than 2048 bytes
+        listOf("駅".repeat(400), "駅".repeat(2000), "bonjour ".repeat(500)).forEach { text ->
+            val app = application()
+            val normalized = application(normalizeText = true)
+            runtime.save(sentence(app, "$text a", validated), null)
+            runtime.save(sentence(normalized, "$text a", validated), null)
+
+            assertEquals("$text a", exact(app, "$text a")?.text)
+            assertEquals("$text a", exact(normalized, "$text a")?.text)
+            assertNull(exact(app, "$text b"), "another text with the same start")
+            assertNull(exact(normalized, "$text b"))
+        }
+    }
+
+    @Test
+    fun `GIVEN long sentences WHEN the admin publishes them THEN the other sentences of the batch are published`() {
+        val app = application(normalizeText = true)
+        ClassifiedSentenceDynamoDAO.publish(listOf("salut", "bonjour ".repeat(500)).map { sentence(app, it, validated) to "fingerprint" })
+
+        assertEquals("salut", exact(app, "Salut")?.text)
+        assertEquals(2, ClassifiedSentenceDynamoDAO.getSentences(app._id, Locale.FRENCH).size)
+    }
+
+    @Test
     fun `GIVEN the search of the Studio WHEN it runs on DynamoDB THEN it is refused`() {
         assertFailsWith<UnsupportedOperationException> { runtime.search(SentencesQuery(application()._id, Locale.FRENCH, search = "bonjour")) }
     }
