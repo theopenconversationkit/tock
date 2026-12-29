@@ -20,10 +20,12 @@ import ai.tock.shared.http.HttpMethod
 import ai.tock.shared.http.HttpRequest
 import ai.tock.shared.http.HttpResponse
 import ai.tock.shared.jackson.mapper
+import java.time.Duration
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -114,6 +116,84 @@ class RequestQueueingTest {
         status = 200
         assertTrue(queueing.processMessage(message))
         assertEquals(2, processed.size)
+    }
+
+    /** A process that dies never answers: the lease stays, as after a timeout of the function. */
+    private fun dyingQueueing(store: DeduplicationStore) =
+        RequestQueueing(
+            {},
+            setOf("/whatsapp"),
+            "a secret of the queue",
+            deduplication = store,
+            processingLease = Duration.ofMillis(300),
+            process = { throw OutOfMemoryError("the process dies") },
+        )
+
+    @Test
+    fun `GIVEN a process that dies during a replay WHEN the message is delivered again THEN it is replayed once the lease has expired`() {
+        val store = InMemoryDeduplicationStore()
+        val message = queueing.message(QueuedRequest.of(webhook()))
+        assertFailsWith<OutOfMemoryError> { dyingQueueing(store).processMessage(message) }
+        val next =
+            RequestQueueing({}, setOf("/whatsapp"), "a secret of the queue", deduplication = store, process = {
+                processed += it
+                HttpResponse.status(200)
+            })
+
+        assertFalse(next.processMessage(message), "it may still be processed: the queue keeps the message")
+        assertEquals(0, processed.size)
+
+        Thread.sleep(400)
+        assertTrue(next.processMessage(message))
+        assertTrue(next.processMessage(message))
+        assertEquals(1, processed.size)
+    }
+
+    @Test
+    fun `GIVEN a processed message WHEN its mark cannot be written THEN it is acknowledged`() {
+        val failing =
+            object : DeduplicationStore by InMemoryDeduplicationStore() {
+                override fun markProcessed(
+                    key: String,
+                    ttl: Duration,
+                ): Unit = error("unavailable")
+            }
+        val queueing = RequestQueueing({}, setOf("/whatsapp"), "a secret of the queue", deduplication = failing, process = { HttpResponse.status(200) })
+
+        assertTrue(queueing.processMessage(queueing.message(QueuedRequest.of(webhook()))))
+    }
+
+    private fun batch(queue: String) =
+        listOf("a1" to "user1", "a2" to "user1", "b1" to "user2").map { (id, group) ->
+            mapOf(
+                "messageId" to id,
+                "body" to queueing.message(QueuedRequest.of(webhook(id), group)),
+                "eventSource" to "aws:sqs",
+                "eventSourceARN" to "arn:aws:sqs:eu-west-3:1:$queue",
+                "attributes" to mapOf("MessageGroupId" to group),
+            )
+        }
+
+    private fun failuresOf(queue: String): String {
+        val failing =
+            RequestQueueing({}, setOf("/whatsapp"), "a secret of the queue", process = {
+                processed += it
+                HttpResponse.status(if (it.bodyAsString == "a1") 500 else 200)
+            })
+        val event = mapper.writeValueAsBytes(mapOf("Records" to batch(queue)))
+        return String(failing.processSqsEvent(HttpRequest(HttpMethod.POST, "/_queue/sqs", body = event)).body)
+    }
+
+    @Test
+    fun `GIVEN a batch of a FIFO queue WHEN a message fails THEN the next ones of its group are not processed, and are delivered again`() {
+        assertEquals("""{"batchItemFailures":[{"itemIdentifier":"a1"},{"itemIdentifier":"a2"}]}""", failuresOf("webhooks.fifo"))
+        assertEquals(listOf("a1", "b1"), processed.map { it.bodyAsString })
+    }
+
+    @Test
+    fun `GIVEN a batch of a standard queue WHEN a message fails THEN the other ones are processed`() {
+        assertEquals("""{"batchItemFailures":[{"itemIdentifier":"a1"}]}""", failuresOf("webhooks"))
+        assertEquals(listOf("a1", "a2", "b1"), processed.map { it.bodyAsString })
     }
 
     @Test

@@ -22,36 +22,71 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Remembers the requests being processed or processed, so that a request delivered twice is processed once.
+ *
+ * A request being processed only holds a lease: if its process dies (timeout, out of memory...), the lease expires
+ * and the next delivery processes the request.
  */
 interface DeduplicationStore {
-    /**
-     * Marks [key] as processed for [ttl], and returns true, or returns false when it is already marked.
-     */
-    fun markIfAbsent(
+    enum class Status {
+        /** The caller holds the lease: it processes the request. */
+        ACQUIRED,
+
+        /** Another delivery is being processed, or its process died and its lease has not expired yet. */
+        IN_PROGRESS,
+
+        /** The request is processed. */
+        PROCESSED,
+    }
+
+    /** Takes the lease of [key] for [lease], unless it is held by another delivery or [key] is already processed. */
+    fun acquire(
+        key: String,
+        lease: Duration,
+    ): Status
+
+    /** Marks [key] as processed for [ttl]. */
+    fun markProcessed(
         key: String,
         ttl: Duration,
-    ): Boolean
+    )
 
-    /** Removes the mark of [key]: its processing failed, the queue may deliver it again. */
-    fun unmark(key: String)
+    /** Releases the lease of [key]: its processing failed, the queue may deliver it again. */
+    fun release(key: String)
 }
 
 /**
  * A [DeduplicationStore] of one process: it does not see the requests processed by the other instances.
  */
 class InMemoryDeduplicationStore : DeduplicationStore {
-    private val marks = ConcurrentHashMap<String, Instant>()
+    private class Mark(
+        val processed: Boolean,
+        val expiration: Instant,
+    )
 
-    override fun markIfAbsent(
+    private val marks = ConcurrentHashMap<String, Mark>()
+
+    override fun acquire(
         key: String,
-        ttl: Duration,
-    ): Boolean {
+        lease: Duration,
+    ): DeduplicationStore.Status {
         val now = Instant.now()
-        marks.entries.removeIf { it.value.isBefore(now) }
-        return marks.putIfAbsent(key, now + ttl) == null
+        marks.entries.removeIf { it.value.expiration <= now }
+        val existing = marks.putIfAbsent(key, Mark(false, now + lease))
+        return when {
+            existing == null -> DeduplicationStore.Status.ACQUIRED
+            existing.processed -> DeduplicationStore.Status.PROCESSED
+            else -> DeduplicationStore.Status.IN_PROGRESS
+        }
     }
 
-    override fun unmark(key: String) {
+    override fun markProcessed(
+        key: String,
+        ttl: Duration,
+    ) {
+        marks[key] = Mark(true, Instant.now() + ttl)
+    }
+
+    override fun release(key: String) {
         marks.remove(key)
     }
 }

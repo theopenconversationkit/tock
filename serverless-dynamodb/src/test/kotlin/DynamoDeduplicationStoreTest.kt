@@ -16,6 +16,7 @@
 
 package ai.tock.serverless.dynamodb
 
+import ai.tock.serverless.queue.DeduplicationStore.Status
 import ai.tock.serverless.queue.QueuedRequest
 import ai.tock.serverless.queue.RequestQueueing
 import ai.tock.shared.http.HttpMethod
@@ -32,7 +33,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -52,20 +52,29 @@ class DynamoDeduplicationStoreTest {
     private fun newKey() = UUID.randomUUID().toString()
 
     @Test
-    fun `GIVEN a key WHEN it is marked twice THEN the second mark fails until it is unmarked`() {
+    fun `GIVEN a key being processed WHEN it is acquired again THEN it is in progress until it is released`() {
         val key = newKey()
-        assertTrue(store.markIfAbsent(key, Duration.ofHours(1)))
-        assertFalse(store.markIfAbsent(key, Duration.ofHours(1)))
-        store.unmark(key)
-        assertTrue(store.markIfAbsent(key, Duration.ofHours(1)))
+        assertEquals(Status.ACQUIRED, store.acquire(key, Duration.ofHours(1)))
+        assertEquals(Status.IN_PROGRESS, store.acquire(key, Duration.ofHours(1)))
+        store.release(key)
+        assertEquals(Status.ACQUIRED, store.acquire(key, Duration.ofHours(1)))
     }
 
     @Test
-    fun `GIVEN an expired mark not yet removed by the TTL WHEN the key is marked THEN the mark succeeds`() {
+    fun `GIVEN a processed key WHEN its lease would have expired THEN it is still processed`() {
         val key = newKey()
-        assertTrue(store.markIfAbsent(key, Duration.ofSeconds(1)))
+        assertEquals(Status.ACQUIRED, store.acquire(key, Duration.ofSeconds(1)))
+        store.markProcessed(key, Duration.ofHours(1))
         Thread.sleep(2100)
-        assertTrue(store.markIfAbsent(key, Duration.ofHours(1)))
+        assertEquals(Status.PROCESSED, store.acquire(key, Duration.ofSeconds(1)))
+    }
+
+    @Test
+    fun `GIVEN the lease of a dead process, not yet removed by the TTL WHEN it has expired THEN the key is acquired`() {
+        val key = newKey()
+        assertEquals(Status.ACQUIRED, store.acquire(key, Duration.ofSeconds(1)))
+        Thread.sleep(2100)
+        assertEquals(Status.ACQUIRED, store.acquire(key, Duration.ofHours(1)))
     }
 
     @Test
@@ -92,7 +101,9 @@ class DynamoDeduplicationStoreTest {
         val pool = Executors.newFixedThreadPool(8)
         try {
             val results = (1..8).map { i -> pool.submit<Boolean> { instances[i % 2].processMessage(message) } }.map { it.get() }
-            assertTrue(results.all { it }, "every delivery is acknowledged")
+            assertTrue(results.any { it }, "the delivery that processes the message acknowledges it")
+            assertEquals(1, processed.size)
+            assertTrue(instances.all { it.processMessage(message) }, "the next deliveries are acknowledged")
             assertEquals(1, processed.size)
         } finally {
             pool.shutdown()

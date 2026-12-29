@@ -23,6 +23,7 @@ import ai.tock.storage.dynamodb.SK
 import ai.tock.storage.dynamodb.TTL
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue
 import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException
+import software.amazon.awssdk.services.dynamodb.model.ReturnValuesOnConditionCheckFailure
 import java.time.Duration
 import java.time.Instant
 
@@ -37,27 +38,45 @@ class DynamoDeduplicationStore(
 ) : DeduplicationStore {
     private fun key(key: String) = mapOf(PK to AttributeValue.fromS("DEDUP#$key"), SK to AttributeValue.fromS("D"))
 
-    override fun markIfAbsent(
+    private fun mark(
         key: String,
-        ttl: Duration,
-    ): Boolean {
+        expiration: Instant,
+        processed: Boolean,
+    ) = key(key) + mapOf(TTL to AttributeValue.fromN(expiration.epochSecond.toString()), PROCESSED to AttributeValue.fromBool(processed))
+
+    override fun acquire(
+        key: String,
+        lease: Duration,
+    ): DeduplicationStore.Status {
         val now = Instant.now()
         return try {
             DynamoStore.client.putItem {
                 it
                     .tableName(table)
-                    .item(key(key) + (TTL to AttributeValue.fromN((now + ttl).epochSecond.toString())))
+                    .item(mark(key, now + lease, processed = false))
                     .conditionExpression("attribute_not_exists(#pk) OR #ttl <= :now")
                     .expressionAttributeNames(mapOf("#pk" to PK, "#ttl" to TTL))
                     .expressionAttributeValues(mapOf(":now" to AttributeValue.fromN(now.epochSecond.toString())))
+                    .returnValuesOnConditionCheckFailure(ReturnValuesOnConditionCheckFailure.ALL_OLD)
             }
-            true
-        } catch (_: ConditionalCheckFailedException) {
-            false
+            DeduplicationStore.Status.ACQUIRED
+        } catch (e: ConditionalCheckFailedException) {
+            if (e.item()?.get(PROCESSED)?.bool() == true) DeduplicationStore.Status.PROCESSED else DeduplicationStore.Status.IN_PROGRESS
         }
     }
 
-    override fun unmark(key: String) {
+    override fun markProcessed(
+        key: String,
+        ttl: Duration,
+    ) {
+        DynamoStore.client.putItem { it.tableName(table).item(mark(key, Instant.now() + ttl, processed = true)) }
+    }
+
+    override fun release(key: String) {
         DynamoStore.client.deleteItem { it.tableName(table).key(key(key)) }
+    }
+
+    private companion object {
+        const val PROCESSED = "processed"
     }
 }

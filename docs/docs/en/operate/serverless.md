@@ -87,6 +87,11 @@ ServerlessBotLauncher.start(
 The queue delivers the messages to `POST /_queue/sqs` (SQS through the Lambda Web Adapter) or `/_queue/pubsub`
 (a Pub/Sub push subscription). A webhook sent twice is processed once.
 
+A message being processed is reserved for `processingLease` (2 minutes by default): if the process dies, the message is
+processed by the first delivery after this delay. It must be longer than the processing of a message, and shorter than
+the visibility timeout of the SQS queue: otherwise, the deliveries refused in the meantime count as failures, and may
+send the message to the dead-letter queue.
+
 ### Periodic tasks
 
 A frozen process never runs a timer. The periodic tasks are registered by name, and an external scheduler
