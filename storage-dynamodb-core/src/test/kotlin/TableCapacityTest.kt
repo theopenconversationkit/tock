@@ -28,7 +28,9 @@ import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient
 import software.amazon.awssdk.services.dynamodb.model.BillingMode
 import software.amazon.awssdk.services.dynamodb.model.DescribeTableResponse
+import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException
 import software.amazon.awssdk.services.dynamodb.model.TableStatus
+import software.amazon.awssdk.services.dynamodb.model.TimeToLiveStatus
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.net.URI
@@ -108,6 +110,46 @@ class TableCapacityTest {
         DynamoStore.createTables(concurrent, "shared_", TableCapacity.fromProperties())
 
         assertEquals(List(3) { listOf(TableStatus.CREATING, TableStatus.CREATING, TableStatus.ACTIVE) }.flatten(), described)
+    }
+
+    /** The client, with [before] called before each operation. */
+    private fun intercepted(before: (String) -> Unit): DynamoDbClient =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(DynamoDbClient::class.java)) { _, method, args ->
+            before(method.name)
+            try {
+                method.invoke(client, *args.orEmpty())
+            } catch (e: InvocationTargetException) {
+                throw e.targetException
+            }
+        } as DynamoDbClient
+
+    @Test
+    fun `GIVEN a table that has just been created by another process WHEN its description is not available yet THEN it is awaited`() {
+        DynamoStore.createTables(client, "recent_", TableCapacity.fromProperties())
+        var descriptions = 0
+        val eventuallyConsistent =
+            intercepted {
+                if (it == "describeTable" && ++descriptions == 1) throw ResourceNotFoundException.builder().message("not found").build()
+            }
+
+        DynamoStore.createTables(eventuallyConsistent, "recent_", TableCapacity.fromProperties())
+
+        // the first table is described twice
+        assertEquals(4, descriptions)
+    }
+
+    @Test
+    fun `GIVEN a process that dies while it creates the tables WHEN another one starts THEN the items of all the tables expire`() {
+        val dying = intercepted { if (it.endsWith("TimeToLive")) throw OutOfMemoryError("the process dies") }
+        assertFailsWith<OutOfMemoryError> { DynamoStore.createTables(dying, "dying_", TableCapacity.fromProperties()) }
+
+        DynamoStore.createTables(client, "dying_", TableCapacity.fromProperties())
+
+        listOf("dying_config", "dying_runtime", "dying_nlp_sentence").forEach { table ->
+            val description = client.describeTimeToLive { it.tableName(table) }.timeToLiveDescription()
+            assertEquals(TimeToLiveStatus.ENABLED, description.timeToLiveStatus())
+            assertEquals(TTL, description.attributeName())
+        }
     }
 
     @Test

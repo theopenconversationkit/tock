@@ -36,6 +36,7 @@ import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedExce
 import software.amazon.awssdk.services.dynamodb.model.ConsumedCapacity
 import software.amazon.awssdk.services.dynamodb.model.Delete
 import software.amazon.awssdk.services.dynamodb.model.DeleteRequest
+import software.amazon.awssdk.services.dynamodb.model.DynamoDbException
 import software.amazon.awssdk.services.dynamodb.model.GlobalSecondaryIndex
 import software.amazon.awssdk.services.dynamodb.model.KeySchemaElement
 import software.amazon.awssdk.services.dynamodb.model.KeyType
@@ -46,6 +47,7 @@ import software.amazon.awssdk.services.dynamodb.model.Put
 import software.amazon.awssdk.services.dynamodb.model.PutRequest
 import software.amazon.awssdk.services.dynamodb.model.QueryRequest
 import software.amazon.awssdk.services.dynamodb.model.ResourceInUseException
+import software.amazon.awssdk.services.dynamodb.model.ResourceNotFoundException
 import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity
 import software.amazon.awssdk.services.dynamodb.model.ScalarAttributeType
 import software.amazon.awssdk.services.dynamodb.model.StreamSpecification
@@ -53,6 +55,7 @@ import software.amazon.awssdk.services.dynamodb.model.StreamViewType
 import software.amazon.awssdk.services.dynamodb.model.TableDescription
 import software.amazon.awssdk.services.dynamodb.model.TableStatus
 import software.amazon.awssdk.services.dynamodb.model.TimeToLiveSpecification
+import software.amazon.awssdk.services.dynamodb.model.TimeToLiveStatus
 import software.amazon.awssdk.services.dynamodb.model.TransactWriteItem
 import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException
 import software.amazon.awssdk.services.dynamodb.model.WriteRequest
@@ -241,6 +244,31 @@ object DynamoStore {
                     .apply { if (streamsEnabled) streamSpecification(streamSpecification) }
             }
             client.waiter().waitUntilTableExists { it.tableName(name) }
+            enableTimeToLive(client, name)
+            logger.info { "DynamoDB table $name created (${capacity.billingMode})" }
+        } catch (_: ResourceInUseException) {
+            logger.debug { "DynamoDB table $name already exists" }
+            val table = awaitCreated(client, name)
+            if (streamsEnabled && table.streamSpecification()?.streamEnabled() != true) {
+                client.updateTable { it.tableName(name).streamSpecification(streamSpecification) }
+                logger.info { "DynamoDB stream of the table $name enabled" }
+            }
+            // the process that created the table may have died before
+            enableTimeToLive(client, name)
+        }
+    }
+
+    /**
+     * Enables the expiration of the items if it is disabled. A failure is only logged (another process may enable it at the
+     * same time, or this one may not have the permission): the next start of a process tries again.
+     */
+    private fun enableTimeToLive(
+        client: DynamoDbClient,
+        name: String,
+    ) {
+        try {
+            val status = client.describeTimeToLive { it.tableName(name) }.timeToLiveDescription()?.timeToLiveStatus()
+            if (status != null && status != TimeToLiveStatus.DISABLED) return
             client.updateTimeToLive {
                 it.tableName(name).timeToLiveSpecification(
                     TimeToLiveSpecification
@@ -250,14 +278,9 @@ object DynamoStore {
                         .build(),
                 )
             }
-            logger.info { "DynamoDB table $name created (${capacity.billingMode})" }
-        } catch (_: ResourceInUseException) {
-            logger.debug { "DynamoDB table $name already exists" }
-            val table = awaitCreated(client, name)
-            if (streamsEnabled && table.streamSpecification()?.streamEnabled() != true) {
-                client.updateTable { it.tableName(name).streamSpecification(streamSpecification) }
-                logger.info { "DynamoDB stream of the table $name enabled" }
-            }
+            logger.info { "expiration of the items of the DynamoDB table $name enabled" }
+        } catch (e: DynamoDbException) {
+            logger.warn(e) { "the expiration of the items of the DynamoDB table $name could not be checked or enabled" }
         }
     }
 
@@ -271,8 +294,14 @@ object DynamoStore {
     ): TableDescription {
         val deadline = System.nanoTime() + Duration.ofMinutes(2).toNanos()
         while (true) {
-            val table = client.describeTable { it.tableName(name) }.table()
-            if (table.tableStatus() != TableStatus.CREATING) return table
+            val table =
+                try {
+                    client.describeTable { it.tableName(name) }.table()
+                } catch (_: ResourceNotFoundException) {
+                    // the description of a table is eventually consistent: it has just been created
+                    null
+                }
+            if (table != null && table.tableStatus() != TableStatus.CREATING) return table
             check(System.nanoTime() < deadline) { "the DynamoDB table $name is still being created" }
             Thread.sleep(500)
         }
