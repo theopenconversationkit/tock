@@ -91,8 +91,9 @@ internal class S3NlpEngineModelDAO(
                 Files.newOutputStream(file).use { stream.copyTo(it) }
                 // the precision of the metadata: the configuration is read with the date the runtimes read
                 val date = Instant.now().truncatedTo(ChronoUnit.MILLIS)
-                bucket.put(path(key), file, "application/octet-stream", mapOf(UPDATE_DATE_METADATA to date.toEpochMilli().toString()))
+                // the configuration first: the runtimes load both of them when they see the new model
                 saveConfiguration(key, date)
+                bucket.put(path(key), file, "application/octet-stream", mapOf(UPDATE_DATE_METADATA to date.toEpochMilli().toString()))
             } finally {
                 Files.deleteIfExists(file)
             }
@@ -160,17 +161,33 @@ internal class S3NlpEngineModelDAO(
          */
         fun ids(): Map<String, String> = bucket.list(folder).associate { bucket.path(it).removePrefix(folder) to it.eTag() }
 
+        /** Notifies the listeners of the changed models: a model that a listener could not load is notified again by the next poll. */
+        @Synchronized
         fun poll() {
             val current = ids()
             val previous = etags
-            etags = current
-            if (previous != null) {
+            if (previous == null) {
+                etags = current
+                return
+            }
+            val failed =
                 current
                     .filter { (id, etag) -> previous[id] != etag }
                     .keys
-                    .forEach { id -> listeners.forEach { it(id) } }
-            }
+                    .filterNot { notifyListeners(it) }
+                    .toSet()
+            // the state known before the change for the failed models
+            etags = current - failed + previous.filterKeys { it in failed }
         }
+
+        private fun notifyListeners(id: String): Boolean =
+            try {
+                listeners.forEach { it(id) }
+                true
+            } catch (e: Exception) {
+                logger.error(e) { "the model $folder$id could not be loaded again: retried at the next poll" }
+                false
+            }
     }
 
     private val intents = ModelFolder(INTENT_FOLDER)

@@ -29,7 +29,9 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import software.amazon.awssdk.services.s3.S3Client
 import java.io.InputStream
+import java.lang.reflect.Proxy
 import java.time.Duration
 import java.time.Instant
 import java.util.Locale
@@ -168,6 +170,54 @@ internal class S3NlpEngineModelDAOTest {
         dao.pollChanges()
         assertEquals(listOf(entityKey.id()), entityChanges)
         assertEquals(emptyList(), intentChanges)
+    }
+
+    @Test
+    fun `GIVEN a listener that fails for a model WHEN the models are polled THEN the others are notified, and the failed one is again`() {
+        dao.saveIntentModel(intentKey, "v1".byteInputStream())
+        var available = false
+        val loaded = mutableListOf<String>()
+        dao.listenIntentModelChanges {
+            check(available || it == otherIntentKey.id()) { "unavailable" }
+            loaded += it
+        }
+
+        dao.saveIntentModel(intentKey, "v2".byteInputStream())
+        dao.saveIntentModel(otherIntentKey, "v1".byteInputStream())
+        dao.pollChanges()
+        dao.pollChanges()
+        assertEquals(listOf(otherIntentKey.id()), loaded)
+
+        available = true
+        dao.pollChanges()
+        dao.pollChanges()
+        assertEquals(listOf(otherIntentKey.id(), intentKey.id()), loaded)
+    }
+
+    @Test
+    fun `GIVEN a new configuration WHEN a runtime loads a model as soon as it is stored THEN it has the configuration of this model`() {
+        fun configuration(cutoff: String) = NlpApplicationConfiguration(intentConfiguration = NlpModelConfiguration(Properties().apply { setProperty("cutoff", cutoff) }))
+        every { configurationDAO.loadLastConfiguration(any(), any(), any()) } returns configuration("1")
+        dao.saveIntentModel(intentKey, "v1".byteInputStream())
+
+        val runtime = S3NlpEngineModelDAO(bucket, Duration.ofSeconds(42), { error("no configuration DAO in the runtime") }, { _, _ -> })
+        val loaded = mutableListOf<Pair<String, NlpApplicationConfiguration?>>()
+        // the runtime loads the model after each upload of the build worker
+        val client =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(S3Client::class.java)) { _, method, args ->
+                method.invoke(S3TestServer.client, *args.orEmpty()).also {
+                    if (method.name == "putObject") {
+                        loaded += assertNotNull(runtime.getIntentModelInputStream(intentKey)).let { it.inputStream.text() to it.configuration }
+                    }
+                }
+            } as S3Client
+        val worker = S3NlpEngineModelDAO(S3Bucket(S3TestServer.BUCKET, "test/models", client), Duration.ofSeconds(42), { configurationDAO }, { _, _ -> })
+        every { configurationDAO.loadLastConfiguration(any(), any(), any()) } returns configuration("2")
+
+        worker.saveIntentModel(intentKey, "v2".byteInputStream())
+
+        assertEquals(2, loaded.size)
+        assertEquals(listOf<NlpApplicationConfiguration?>(configuration("2")), loaded.filter { it.first == "v2" }.map { it.second })
     }
 
     @Test
