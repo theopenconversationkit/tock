@@ -64,7 +64,12 @@ class ConfigurationRepositoryTest : AbstractTest() {
         every { context.applicationDefinitionDAO.getApplications() } returns listOf(app)
         clearMocks(context.applicationDefinitionDAO, answers = false)
 
-        assertFalse(initializeRuntimeConfiguration())
+        System.setProperty("tock_change_retry_interval_ms", "0")
+        try {
+            assertFalse(initializeRuntimeConfiguration())
+        } finally {
+            System.clearProperty("tock_change_retry_interval_ms")
+        }
         ChangeChecks.runAll()
         verify(exactly = 0) { context.applicationDefinitionDAO.listenApplicationDefinitionChanges(any()) }
 

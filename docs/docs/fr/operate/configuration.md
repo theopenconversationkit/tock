@@ -378,6 +378,7 @@ Voir [Serverless](serverless.md).
 |-----------|--------|-------------|
 | `tock_serverless_port` | `PORT`, ou `8080` | Port du serveur HTTP (Cloud Run, Lambda Web Adapter) |
 | `tock_serverless_request_work_timeout_ms` | `120000` | Attente maximale, avant de répondre, du travail lancé par une requête |
+| `tock_change_retry_interval_ms` | `5000` | Délai minimal avant de recharger, à la requête suivante, une configuration qui n'a pas pu être chargée. Doublé après chaque échec, jusqu'à 5 minutes |
 | `tock_serverless_tasks_path` | `/_tasks` | Chemin des tâches périodiques déclenchées par un ordonnanceur (`POST <chemin>/<nom de la tâche>`) |
 | `tock_serverless_tasks_token` | | `X-Auth-Token` de la route des tâches. La route est désactivée s'il est absent |
 | `tock_serverless_queue_path` | `/_queue` | Chemin des consommateurs de file (`<chemin>/sqs`, `<chemin>/pubsub`) |

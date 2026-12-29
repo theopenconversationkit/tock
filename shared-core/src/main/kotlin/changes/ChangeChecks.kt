@@ -16,8 +16,11 @@
 
 package ai.tock.shared.changes
 
+import ai.tock.shared.longProperty
 import mu.KotlinLogging
+import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * The checks of the changes that a storage cannot push to the process (no change stream).
@@ -30,6 +33,8 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object ChangeChecks {
     private val logger = KotlinLogging.logger {}
+
+    private val MAX_RETRY_INTERVAL: Duration = Duration.ofMinutes(5)
 
     private class Check(
         val prepare: () -> Unit,
@@ -58,10 +63,16 @@ object ChangeChecks {
      * Runs [load], and if it fails, runs it again at the next checks until it succeeds: the change that it applies,
      * or the data that it loads at startup, would never be loaded otherwise.
      *
+     * The first retry waits for [retryInterval], and the next ones twice as long each time, up to [MAX_RETRY_INTERVAL]:
+     * the requests must not all load the data again while its storage is unavailable or throttled. A single check
+     * retries at a time: the others go on without waiting for it.
+     *
+     * @param retryInterval `tock_change_retry_interval_ms` by default (5 seconds)
      * @return true if [load] has succeeded at once
      */
     fun runOrRetry(
         name: String,
+        retryInterval: Duration = Duration.ofMillis(longProperty("tock_change_retry_interval_ms", 5_000)),
         load: () -> Unit,
     ): Boolean =
         try {
@@ -69,21 +80,42 @@ object ChangeChecks {
             unregister(name)
             true
         } catch (e: Exception) {
-            logger.error(e) { "$name failed: retried at the next check" }
-            val lock = Any()
-            var loaded = false
-            register(name) {
-                synchronized(lock) {
-                    if (!loaded) {
-                        load()
-                        loaded = true
-                        logger.info { "$name succeeded" }
-                        unregister(name)
-                    }
-                }
-            }
+            logger.error(e) { "$name failed: retried by the checks, in $retryInterval at the earliest" }
+            checks[name] = Retry(name, retryInterval, load).check
             false
         }
+
+    private class Retry(
+        private val name: String,
+        private var interval: Duration,
+        private val load: () -> Unit,
+    ) {
+        private val lock = ReentrantLock()
+        private var lastFailure = System.nanoTime()
+        private var loaded = false
+
+        val check: Check = Check({}, ::retry)
+
+        private fun retry() {
+            if (!lock.tryLock()) return
+            try {
+                if (loaded || System.nanoTime() - lastFailure < interval.toNanos()) return
+                try {
+                    load()
+                } catch (e: Exception) {
+                    lastFailure = System.nanoTime()
+                    interval = minOf(interval.multipliedBy(2), maxOf(interval, MAX_RETRY_INTERVAL))
+                    throw e
+                }
+                loaded = true
+                logger.info { "$name succeeded" }
+                // unless a later change has failed since
+                checks.remove(name, check)
+            } finally {
+                lock.unlock()
+            }
+        }
+    }
 
     /** Prepares the registered checks, before the data is loaded. */
     fun prepareAll() = run("preparation") { it.prepare() }

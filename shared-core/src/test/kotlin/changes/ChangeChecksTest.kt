@@ -16,6 +16,9 @@
 
 package ai.tock.shared.changes
 
+import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,10 +35,58 @@ class ChangeChecksTest {
     fun `GIVEN a load that fails WHEN the checks run THEN it is run again until it succeeds`() {
         var calls = 0
 
-        assertFalse(ChangeChecks.runOrRetry("load") { check(++calls > 2) { "unavailable" } })
+        assertFalse(ChangeChecks.runOrRetry("load", Duration.ZERO) { check(++calls > 2) { "unavailable" } })
         repeat(5) { ChangeChecks.runAll() }
 
         assertEquals(3, calls)
+    }
+
+    @Test
+    fun `GIVEN a load that keeps failing WHEN the checks run THEN it is run again after the interval only, longer each time`() {
+        var calls = 0
+        ChangeChecks.runOrRetry("load", Duration.ofMillis(200)) {
+            calls++
+            error("unavailable")
+        }
+
+        repeat(10) { ChangeChecks.runAll() }
+        assertEquals(1, calls)
+
+        Thread.sleep(250)
+        repeat(10) { ChangeChecks.runAll() }
+        assertEquals(2, calls)
+
+        // 400 ms from now on
+        Thread.sleep(250)
+        ChangeChecks.runAll()
+        assertEquals(2, calls)
+        Thread.sleep(250)
+        ChangeChecks.runAll()
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun `GIVEN a check that loads again WHEN another check runs THEN it does not wait for the first one`() {
+        val loading = CountDownLatch(1)
+        val end = CountDownLatch(1)
+        var calls = 0
+        ChangeChecks.runOrRetry("load", Duration.ZERO) {
+            if (++calls == 1) error("unavailable")
+            loading.countDown()
+            end.await()
+        }
+        val first = thread { ChangeChecks.runAll() }
+        loading.await()
+
+        val second = thread { ChangeChecks.runAll() }
+        second.join(5_000)
+        val waited = second.isAlive
+        end.countDown()
+        first.join()
+        second.join()
+
+        assertFalse(waited, "a check must not wait for the load of another one")
+        assertEquals(2, calls)
     }
 
     @Test

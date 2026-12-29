@@ -377,6 +377,7 @@ See [Serverless](serverless.md).
 |----------|---------|-------------|
 | `tock_serverless_port` | `PORT`, or `8080` | Port of the HTTP server (Cloud Run, Lambda Web Adapter) |
 | `tock_serverless_request_work_timeout_ms` | `120000` | Maximum wait, before answering, for the work started by a request |
+| `tock_change_retry_interval_ms` | `5000` | Minimum delay before a configuration that could not be loaded is loaded again, by the next request. Doubled after each failure, up to 5 minutes |
 | `tock_serverless_tasks_path` | `/_tasks` | Path of the periodic tasks triggered by a scheduler (`POST <path>/<task name>`) |
 | `tock_serverless_tasks_token` | | `X-Auth-Token` of the task route. The route is disabled when undefined |
 | `tock_serverless_queue_path` | `/_queue` | Path of the queue consumers (`<path>/sqs`, `<path>/pubsub`) |
