@@ -201,9 +201,10 @@ object ModelUpdaterService : ModelUpdater, ModelBuildTriggerDAO by triggerDAO {
                             wholeNamespace = true,
                         ),
                     )
+                val intentCache = mutableMapOf<Id<IntentDefinition>, Intent>()
                 val samples =
                     (modelSentences.sentences + validatedSentences).map { s ->
-                        s.toSampleExpression({ config.toIntent(it) }, { entityTypeByName(it) })
+                        s.toSampleExpression({ config.toIntent(it, intentCache) }, { entityTypeByName(it) })
                     }
                 model.updateEntityModelForEntityType(
                     context,
