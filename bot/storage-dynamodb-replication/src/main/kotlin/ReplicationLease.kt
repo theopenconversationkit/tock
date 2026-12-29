@@ -23,6 +23,7 @@ import com.mongodb.client.model.Filters
 import com.mongodb.client.model.UpdateOptions
 import com.mongodb.client.model.Updates
 import com.mongodb.kotlin.client.MongoCollection
+import org.bson.conversions.Bson
 import java.time.Duration
 import java.time.Instant
 import java.util.Date
@@ -45,8 +46,7 @@ internal class ReplicationLease(
     /** Takes the lease, or extends it if it is already held by this instance: false if another instance holds it. */
     fun acquire(): Boolean {
         val now = Instant.now()
-        val next = now + duration
-        val taken =
+        return hold(now) { update ->
             try {
                 collection
                     .updateOne(
@@ -54,7 +54,7 @@ internal class ReplicationLease(
                             Filters.eq("_id", id),
                             Filters.or(Filters.eq(OWNER, owner), Filters.lte(EXPIRATION, Date.from(now))),
                         ),
-                        Updates.combine(Updates.set(OWNER, owner), Updates.set(EXPIRATION, Date.from(next))),
+                        update,
                         UpdateOptions().upsert(true),
                     ).let { it.matchedCount > 0 || it.upsertedId != null }
             } catch (e: MongoWriteException) {
@@ -65,12 +65,30 @@ internal class ReplicationLease(
                 if (ErrorCategory.fromErrorCode(e.errorCode) != ErrorCategory.DUPLICATE_KEY) throw e
                 false
             }
-        expiration = if (taken) next else Instant.EPOCH
-        return taken
+        }
     }
 
-    /** Extends the lease held by this instance once half of it has elapsed: false if another instance has taken it. */
-    fun renew(): Boolean = if (Instant.now() < expiration - duration.dividedBy(2)) true else acquire()
+    /**
+     * Extends the lease held by this instance once half of it has elapsed: false if another instance has taken it since,
+     * even if it has already released it. It is never taken again: what this instance was replicating is outdated.
+     */
+    fun renew(): Boolean {
+        val now = Instant.now()
+        if (now < expiration - duration.dividedBy(2)) return true
+        return hold(now) { update ->
+            collection.updateOne(Filters.and(Filters.eq("_id", id), Filters.eq(OWNER, owner)), update).matchedCount > 0
+        }
+    }
+
+    private fun hold(
+        now: Instant,
+        write: (Bson) -> Boolean,
+    ): Boolean {
+        val next = now + duration
+        val held = write(Updates.combine(Updates.set(OWNER, owner), Updates.set(EXPIRATION, Date.from(next))))
+        expiration = if (held) next else Instant.EPOCH
+        return held
+    }
 
     fun release() {
         expiration = Instant.EPOCH

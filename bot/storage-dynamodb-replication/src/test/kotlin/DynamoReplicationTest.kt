@@ -474,6 +474,31 @@ class DynamoReplicationTest {
     }
 
     @Test
+    fun `GIVEN an instance blocked longer than its lease WHEN another one has replicated the records THEN the first one stops`() {
+        val checkpoints = database.getCollection<StreamCheckpoint>("blocked_checkpoint")
+        repeat(3) { I18nDynamoDAO.publish(I18nLabel("blocked$it".toId(), "blocked", "test", linkedSetOf())) }
+        val other = DynamoStreamReader(DynamoStore.configTable, checkpoints) {}
+        var position = emptyList<StreamCheckpoint>()
+
+        fun positions() = checkpoints.find().toList().filterNot { it._id.startsWith("lease|") }
+        var records = 0
+        val blocked =
+            DynamoStreamReader(DynamoStore.configTable, checkpoints, lease = ReplicationLease(checkpoints, "lease|${DynamoStore.configTable}", Duration.ofMillis(200))) {
+                if (++records == 1) {
+                    Thread.sleep(300)
+                    // takes the expired lease, reads everything, and releases it
+                    assertTrue(other.poll() > 1)
+                    position = positions()
+                }
+            }
+
+        blocked.poll()
+
+        assertEquals(1, records, "the records replicated by the other instance are not replicated again")
+        assertEquals(position, positions())
+    }
+
+    @Test
     fun `GIVEN the replication enabled WHEN the modules of the admin are injected THEN the replication starts`() {
         System.setProperty("tock_dynamodb_replication_enabled", "true")
         try {

@@ -227,6 +227,7 @@ internal class DynamoStreamReader(
         sequenceNumber: String?,
         finished: Boolean,
     ) {
-        checkpoints.save(StreamCheckpoint(id, sequenceNumber, finished))
+        // the checkpoint of the instance that has taken the lease since is not moved backwards
+        if (lease.renew()) checkpoints.save(StreamCheckpoint(id, sequenceNumber, finished))
     }
 }
