@@ -108,24 +108,33 @@ object StoryDefinitionConfigurationDynamoDAO : StoryDefinitionConfigurationRunti
     /** Stores the stories whose id and intent are free, as the Mongo DAO does with its unique indexes. */
     override fun createBuiltInStoriesIfNotExist(stories: List<StoryDefinitionConfiguration>) {
         stories.forEach { story ->
-            val created =
-                DynamoStore.transactWrite(
-                    listOf(
-                        DynamoStore.transactPut(
-                            configTable,
-                            documentKey(story) + (DOC to b(DocumentCodec.encode(story))),
-                            "attribute_not_exists(#pk)",
-                            mapOf("#pk" to PK),
-                        ),
-                        DynamoStore.transactPut(
-                            configTable,
-                            guardKey(story) + (OWNER to s(story._id.toString())),
-                            "attribute_not_exists(#pk)",
-                            mapOf("#pk" to PK),
-                        ),
-                    ),
-                )
-            if (!created) logger.trace { "built-in story ${story.storyId} already exists" }
+            try {
+                createBuiltInStoryIfNotExist(story)
+            } catch (e: Exception) {
+                // the next stories are created, as in the Mongo DAO
+                logger.error(e) { "the built-in story ${story.storyId} of ${story.namespace}:${story.botId} is not created" }
+            }
         }
+    }
+
+    private fun createBuiltInStoryIfNotExist(story: StoryDefinitionConfiguration) {
+        val created =
+            DynamoStore.transactWrite(
+                listOf(
+                    DynamoStore.transactPut(
+                        configTable,
+                        documentKey(story) + (DOC to b(DocumentCodec.encode(story))),
+                        "attribute_not_exists(#pk)",
+                        mapOf("#pk" to PK),
+                    ),
+                    DynamoStore.transactPut(
+                        configTable,
+                        guardKey(story) + (OWNER to s(story._id.toString())),
+                        "attribute_not_exists(#pk)",
+                        mapOf("#pk" to PK),
+                    ),
+                ),
+            )
+        if (!created) logger.trace { "built-in story ${story.storyId} already exists" }
     }
 }

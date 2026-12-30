@@ -28,12 +28,19 @@ import ai.tock.translator.I18nLabelStat
 import ai.tock.translator.I18nLabelValue
 import ai.tock.translator.I18nLocalizedLabel
 import ai.tock.translator.UserInterfaceType.textChat
+import io.mockk.every
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.litote.kmongo.newId
 import org.litote.kmongo.toId
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient
+import software.amazon.awssdk.services.dynamodb.model.CancellationReason
+import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException
+import java.lang.reflect.Proxy
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.util.Date
@@ -117,6 +124,34 @@ class DynamoRuntimeDAOsTest {
         val stories = StoryDefinitionConfigurationDynamoDAO.getStoryDefinitionsByNamespaceAndBotId("app", botId).associateBy { it.storyId }
         assertEquals(configured, stories["greetings"])
         assertNotNull(stories["goodbye"])
+    }
+
+    @Test
+    fun `GIVEN instances that start together WHEN a transaction conflicts THEN all the built-in stories are created, except one that always fails`() {
+        val botId = "bot_${unique()}"
+        val client = DynamoStore.client
+        var transactions = 0
+        val conflicting =
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(DynamoDbClient::class.java)) { _, method, args ->
+                // the first story conflicts once, the second one always
+                if (method.name == "transactWriteItems" && ++transactions in setOf(1) + (3..7)) {
+                    val reasons = listOf("None", "TransactionConflict").map { CancellationReason.builder().code(it).build() }
+                    throw TransactionCanceledException.builder().cancellationReasons(reasons).build()
+                }
+                method.invoke(client, *args.orEmpty())
+            } as DynamoDbClient
+        mockkObject(DynamoStore)
+        try {
+            every { DynamoStore.client } returns conflicting
+            StoryDefinitionConfigurationDynamoDAO.createBuiltInStoriesIfNotExist(listOf(story(botId, "first"), story(botId, "second"), story(botId, "third")))
+        } finally {
+            unmockkObject(DynamoStore)
+        }
+
+        val stories = StoryDefinitionConfigurationDynamoDAO.getStoryDefinitionsByNamespaceAndBotId("app", botId)
+        assertEquals(setOf("first", "third"), stories.map { it.storyId }.toSet())
+        // 2 for the first one, 5 for the second one, 1 for the third one
+        assertEquals(8, transactions)
     }
 
     // ---------------------------------------------------------------- features
