@@ -31,6 +31,7 @@ import ai.tock.nlp.front.storage.dynamodb.EntityTypeDefinitionDynamoDAO
 import ai.tock.nlp.front.storage.dynamodb.IntentDefinitionDynamoDAO
 import ai.tock.nlp.front.storage.dynamodb.NamespaceConfigurationDynamoDAO
 import ai.tock.storage.dynamodb.BotApplicationConfigurationDynamoDAO
+import ai.tock.storage.dynamodb.DocumentCodec
 import ai.tock.storage.dynamodb.DynamoChanges
 import ai.tock.storage.dynamodb.FeatureDynamoDAO
 import ai.tock.storage.dynamodb.I18nDynamoDAO
@@ -240,10 +241,19 @@ class DynamoPublication(
     }
 
     /**
+     * Compares a [stored] document with the one of the admin. The ids read from MongoDB (`ObjectId`) and from DynamoDB
+     * (strings) are never equal: the document of the admin is compared as it would be read from DynamoDB.
+     */
+    private fun sameDocument(
+        stored: Any,
+        admin: Any,
+    ): Boolean = stored == admin || stored == DocumentCodec.decode(DocumentCodec.encode(admin), admin.javaClass)
+
+    /**
      * Publishes the [source] items of [kind]: writes the ones that differ from [target], deletes the published
      * ones that are not in [source] anymore.
      */
-    private fun <T> sync(
+    private fun <T : Any> sync(
         kind: Kind,
         counters: Counters,
         source: Map<String, T>,
@@ -251,7 +261,7 @@ class DynamoPublication(
         ref: (T) -> Map<String, String>,
         write: (T) -> Unit,
         delete: (key: String, ref: Map<String, String>) -> Unit,
-        same: (T, T) -> Boolean = { a, b -> a == b },
+        same: (T, T) -> Boolean = ::sameDocument,
     ) {
         val published = PublicationManifest.published(kind.name)
         // the deletions first: they free the unique keys of the items to write
@@ -320,7 +330,7 @@ class DynamoPublication(
                 // an application of the runtime with the same unique keys (namespace, application, bot / path) is replaced
                 BotApplicationConfigurationDynamoDAO
                     .getConfigurations()
-                    .filter { it._id != conf._id && (it.sameApplication(conf) || (conf.path != null && it.path == conf.path)) }
+                    .filter { it._id.toString() != conf._id.toString() && (it.sameApplication(conf) || (conf.path != null && it.path == conf.path)) }
                     .forEach { BotApplicationConfigurationDynamoDAO.delete(it) }
                 BotApplicationConfigurationDynamoDAO.save(conf)
             },
@@ -361,7 +371,7 @@ class DynamoPublication(
                     // intent has changed (it is written again with its new intent if it is still in the admin)
                     StoryDefinitionConfigurationDynamoDAO
                         .getStoryDefinitionsByNamespaceAndBotId(story.namespace, story.botId)
-                        .filter { it._id != story._id && it.intent.name == story.intent.name }
+                        .filter { it._id.toString() != story._id.toString() && it.intent.name == story.intent.name }
                         .forEach { StoryDefinitionConfigurationDynamoDAO.delete(it) }
                     StoryDefinitionConfigurationDynamoDAO.save(story)
                 }
@@ -468,7 +478,7 @@ class DynamoPublication(
             ref = { mapOf("kind" to it.source.kind, "namespace" to it.bot.namespace, "botId" to it.bot.botId) },
             write = { it.source.publish(it.settings) },
             delete = { _, ref -> settings.all.firstOrNull { it.kind == ref["kind"] }?.delete(ref.getValue("namespace"), ref.getValue("botId")) },
-            same = { a, b -> a.settings == b.settings },
+            same = { a, b -> sameDocument(a.settings, b.settings) },
         )
     }
 

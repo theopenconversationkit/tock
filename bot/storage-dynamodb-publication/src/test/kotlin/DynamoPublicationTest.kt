@@ -325,6 +325,51 @@ class DynamoPublicationTest {
         assertTrue(second.isEmpty, "nothing changed: $second")
     }
 
+    /** The ids read from MongoDB: another class than the ids read from DynamoDB, which are not equal to them. */
+    private data class MongoId<T>(
+        val id: String,
+    ) : Id<T> {
+        override fun toString(): String = id
+    }
+
+    @Test
+    fun `GIVEN an admin with ids of MongoDB WHEN it is published again THEN nothing is written, and the runtimes are not notified`() {
+        applications += application().copy(_id = MongoId("65a000000000000000000001"))
+        bots += BotConfiguration("bot", "bot", "app", "bot")
+        stories += story("greetings").copy(_id = MongoId("65a000000000000000000003"))
+        val nlpApplicationId = MongoId<ApplicationDefinition>("65a000000000000000000004")
+        val intentIds = (10..40).map { MongoId<IntentDefinition>("65a0000000000000000000$it") }
+        nlpApplications += ApplicationDefinition("bot", namespace = "app", intents = intentIds.toSet(), _id = nlpApplicationId)
+        intents += intentIds.map { IntentDefinition("intent$it", "app", setOf(nlpApplicationId), emptySet(), _id = it) }
+        entityTypes += EntityTypeDefinition("app:entity", _id = MongoId("65a000000000000000000005"))
+        businessRules +=
+            ai.tock.bot.admin.bot.businessrules
+                .BotBusinessRulesConfiguration(MongoId("65a000000000000000000006"), "app", "bot", coveredTopics = listOf("trains"))
+        val notified = CopyOnWriteArrayList<Collection<String>>()
+
+        fun admin() =
+            DynamoPublication(
+                applicationDAO,
+                storyDAO,
+                featureDAO,
+                i18nDAO,
+                settings = BotSettingsSources(businessRules = businessRulesDAO),
+                nlp = nlpSources,
+                notify = { notified += it },
+            )
+        val first = admin().publishAll()
+        assertEquals(emptyMap(), first.failed)
+        assertEquals(31, first.written[DynamoPublication.Kind.NLP_INTENT])
+        assertEquals(1, notified.size)
+
+        val second = admin().publishAll()
+        assertTrue(second.isEmpty, "nothing changed: $second")
+        assertEquals(1, notified.size)
+
+        stories.replaceAll { it.copy(name = "renamed") }
+        assertEquals(mapOf(DynamoPublication.Kind.STORY to 1), admin().publishAll().written)
+    }
+
     @Test
     fun `GIVEN a published admin WHEN items change or are deleted in the admin THEN the runtime follows, and keeps its own items`() {
         givenAnAdmin()
