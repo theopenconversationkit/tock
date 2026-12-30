@@ -144,6 +144,9 @@ object NlpApiRoutes {
             }
 
         return HttpRoutes {
+            // as WebVerticle, without authentication: the bots wait for it before they are installed
+            get("$rootPath/healthcheck") { HttpResponse.status() }
+
             post(
                 "$rootPath/parse",
                 json(ParseQuery::class.java) { query ->

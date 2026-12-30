@@ -23,6 +23,7 @@ import ai.tock.serverless.ServerlessRequestHandler
 import ai.tock.serverless.queue.QueuedRequest
 import ai.tock.serverless.queue.RequestQueueing
 import ai.tock.shared.Executor
+import ai.tock.shared.changes.ChangeChecks
 import ai.tock.shared.http.HttpMethod
 import ai.tock.shared.http.HttpRequest
 import ai.tock.shared.http.HttpResponse
@@ -134,6 +135,25 @@ class LambdaHandlerTest {
         assertEquals("/", path("/prod", "prod"))
         assertEquals("/production/echo", path("/production/echo", "prod"))
         assertEquals("/echo/julien", path("/echo/julien", "${'$'}default"))
+    }
+
+    @Test
+    fun `GIVEN a configuration published WHEN the next request is received THEN it is handled once the configuration is loaded`() {
+        var loaded = "previous"
+        val registration = ServerlessBotServer.registerRoutes("changes_test", HttpRoutes { get("/changes") { HttpResponse.text(loaded) } })
+        ChangeChecks.register("changes_test") {
+            // as the listeners of the bot configurations: in the background
+            injector.provide<Executor>().executeBlocking {
+                Thread.sleep(300)
+                loaded = "published"
+            }
+        }
+        try {
+            assertEquals("published", String(ServerlessRequestHandler.handle(HttpRequest(HttpMethod.GET, "/changes")).body))
+        } finally {
+            ChangeChecks.unregister("changes_test")
+            ServerlessBotServer.unregisterServices(registration)
+        }
     }
 
     @Test

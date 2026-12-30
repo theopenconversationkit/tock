@@ -104,17 +104,33 @@ object ServerlessRequestHandler {
             }
         }
 
+    /** The maximum wait for the changes loaded in the background, before the request is dispatched. */
+    private const val CHANGES_TIMEOUT_MS = 10_000L
+
+    /**
+     * Checks the changes of the storages without change stream, i.e. the configuration published since the last request, and
+     * waits for their loading: otherwise the request would be handled with the previous configuration, and a new connector
+     * would answer 404. After the timeout, the loading goes on while the request is handled.
+     */
+    private fun loadChanges(work: RequestWork) {
+        work.runTracked { ChangeChecks.runAll() }
+        try {
+            work.awaitIdle(minOf(CHANGES_TIMEOUT_MS, workTimeoutMs))
+        } catch (_: TimeoutException) {
+            logger.warn { "the changes are still being loaded: the request is handled with the previous configuration" }
+        }
+    }
+
     /** Checks the changes, runs [block], then waits for the work it started. */
     private fun tracked(
         description: String,
         block: suspend () -> HttpResponse,
     ): HttpResponse {
         val work = RequestWork()
+        loadChanges(work)
         val response =
             work.runTracked {
                 runBlocking(RequestWork.current.asContextElement(work)) {
-                    // the storages without change stream: the configuration published since the last request
-                    ChangeChecks.runAll()
                     block()
                 }
             }

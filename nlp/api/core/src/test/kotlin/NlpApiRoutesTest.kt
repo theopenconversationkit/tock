@@ -152,6 +152,14 @@ class NlpApiRoutesTest {
     }
 
     @Test
+    fun `GIVEN a bot that waits for the NLP WHEN it calls the healthcheck THEN the answer is a 200, even without authentication`() {
+        val request = HttpRequest(HttpMethod.GET, "/rest/nlp/healthcheck")
+
+        assertEquals(200, runBlocking { routes.handle(request) }.status)
+        assertEquals(200, runBlocking { protectedRoutes.handle(request) }.status)
+    }
+
+    @Test
     fun `GIVEN protected routes WHEN the caller is not authenticated or in another namespace THEN the answer is a 401`() {
         every { parser.parse(any()) } returns mockk(relaxed = true)
 
