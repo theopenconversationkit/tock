@@ -30,6 +30,9 @@ import io.mockk.mockk
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails
+import software.amazon.awssdk.core.ResponseInputStream
+import software.amazon.awssdk.http.Abortable
+import software.amazon.awssdk.http.AbortableInputStream
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.PutObjectRequest
 import software.amazon.awssdk.services.s3.model.S3Exception
@@ -45,6 +48,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.function.Consumer
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -276,29 +280,75 @@ internal class S3NlpEngineModelDAOTest {
             .awsErrorDetails(code?.let { AwsErrorDetails.builder().errorCode(it).build() })
             .build()
 
-    @Test
-    fun `GIVEN a role that may not list the bucket WHEN S3 answers 403 for a missing object THEN it is missing, and a first model is saved`() {
-        val withoutListBucket =
-            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(S3Client::class.java)) { _, method, args ->
+    /** The client of the test server, with [answer] applied to each call: the name of the operation, and the call itself. */
+    private fun client(answer: (String, () -> Any?) -> Any?): S3Client =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(S3Client::class.java)) { _, method, args ->
+            answer(method.name) {
                 try {
                     method.invoke(S3TestServer.client, *args.orEmpty())
                 } catch (e: InvocationTargetException) {
-                    val error = e.targetException
-                    throw if (error is S3Exception && error.statusCode() == 404) forbidden(null) else error
+                    throw e.targetException
                 }
-            } as S3Client
-        val dao = S3NlpEngineModelDAO(S3Bucket(S3TestServer.BUCKET, "test/models", withoutListBucket), Duration.ofSeconds(42), { configurationDAO }, { _, _ -> })
+            }
+        } as S3Client
+
+    private fun dao(client: S3Client) = S3NlpEngineModelDAO(S3Bucket(S3TestServer.BUCKET, "test/models", client), Duration.ofSeconds(42), { configurationDAO }, { _, _ -> })
+
+    @Test
+    fun `GIVEN a role that may only list a prefix WHEN S3 answers 403 for a missing object THEN it is missing, and a first model is saved`() {
+        val dao =
+            dao(
+                client { _, call ->
+                    try {
+                        call()
+                    } catch (e: S3Exception) {
+                        throw if (e.statusCode() == 404) forbidden(null) else e
+                    }
+                },
+            )
 
         assertNull(dao.getIntentModelInputStream(intentKey))
         dao.saveIntentModel(intentKey, "first".byteInputStream())
         assertEquals("first", dao.getIntentModelInputStream(intentKey)?.inputStream?.text())
+    }
 
-        // another refusal is not a missing object
-        val expired =
-            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(S3Client::class.java)) { _, _, _ ->
-                throw forbidden("InvalidAccessKeyId")
-            } as S3Client
-        assertFailsWith<S3Exception> { S3Bucket(S3TestServer.BUCKET, "test/models", expired).getBytes("x") }
+    @Test
+    fun `GIVEN a role that may not read the models WHEN a model is loaded THEN the refusal is not taken for a missing model`() {
+        dao.saveEntityModel(entityKey, "model".byteInputStream())
+        val withoutGetObject = dao(client { operation, call -> if (operation == "getObject") throw forbidden("AccessDenied") else call() })
+        assertFailsWith<S3Exception> { withoutGetObject.getEntityModelInputStream(entityKey) }
+
+        // it is not known if the model exists
+        val withoutPermission = dao(client { _, _ -> throw forbidden("AccessDenied") })
+        assertFailsWith<S3Exception> { withoutPermission.getIntentModelInputStream(intentKey) }
+    }
+
+    @Test
+    fun `GIVEN an unreadable configuration WHEN its model is loaded THEN the connection of the model is released`() {
+        dao.saveIntentModel(intentKey, "model".byteInputStream())
+        val configurationPath = bucket.path(bucket.list("configuration/").single())
+        bucket.put(configurationPath, "{".toByteArray())
+        var aborted = 0
+        val dao =
+            dao(
+                client { _, call ->
+                    val result = call()
+                    if (result is ResponseInputStream<*>) {
+                        val abortable =
+                            Abortable {
+                                aborted++
+                                result.abort()
+                            }
+                        ResponseInputStream(result.response(), AbortableInputStream.create(result, abortable))
+                    } else {
+                        result
+                    }
+                },
+            )
+
+        assertFails { dao.getIntentModelInputStream(intentKey) }
+
+        assertEquals(1, aborted)
     }
 
     @Test

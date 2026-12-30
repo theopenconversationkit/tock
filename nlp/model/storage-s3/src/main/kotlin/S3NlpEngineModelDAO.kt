@@ -162,12 +162,18 @@ internal class S3NlpEngineModelDAO(
 
         fun inputStream(key: ClassifierContextKey): NlpModelStream? =
             bucket.get(path(key))?.let { stream ->
-                val date = updateDate(stream.response().metadata(), stream.response().lastModified())
-                NlpModelStream(
-                    stream,
-                    date,
-                    configuration(key, date),
-                )
+                try {
+                    val date = updateDate(stream.response().metadata(), stream.response().lastModified())
+                    NlpModelStream(
+                        stream,
+                        date,
+                        configuration(key, date),
+                    )
+                } catch (t: Throwable) {
+                    // nobody else closes it: its connection would never return to the pool of the client
+                    stream.abort()
+                    throw t
+                }
             }
 
         fun lastUpdate(key: ClassifierContextKey): Instant? = bucket.head(path(key))?.let { updateDate(it.metadata(), it.lastModified()) }

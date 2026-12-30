@@ -134,11 +134,11 @@ class S3Bucket(
     /**
      * Returns the content of the object, null if it does not exist. The stream must be closed.
      */
-    fun get(path: String): ResponseInputStream<GetObjectResponse>? = notFoundAsNull { client.getObject { it.bucket(bucket).key(key(path)) } }
+    fun get(path: String): ResponseInputStream<GetObjectResponse>? = notFoundAsNull(path) { client.getObject { it.bucket(bucket).key(key(path)) } }
 
     fun getBytes(path: String): ByteArray? = get(path)?.use { it.readBytes() }
 
-    fun head(path: String): HeadObjectResponse? = notFoundAsNull { client.headObject { it.bucket(bucket).key(key(path)) } }
+    fun head(path: String): HeadObjectResponse? = notFoundAsNull(path) { client.headObject { it.bucket(bucket).key(key(path)) } }
 
     /**
      * Lists the objects whose path starts with [pathPrefix]. The keys of the returned objects are not relative to the [prefix].
@@ -186,29 +186,36 @@ class S3Bucket(
             }.url()
             .toExternalForm()
 
-    private fun <T> notFoundAsNull(call: () -> T): T? =
+    private fun <T> notFoundAsNull(
+        path: String,
+        call: () -> T,
+    ): T? =
         try {
             call()
         } catch (e: S3Exception) {
-            when {
-                e.statusCode() == 404 -> {
-                    null
-                }
-
-                // the answer of S3 for a missing object when the role may not list the bucket (a HEAD has no error code)
-                e.statusCode() == 403 && e.awsErrorDetails()?.errorCode() in ACCESS_DENIED -> {
-                    logger.warn { "access denied to an object of the bucket $bucket, considered as missing: check the s3:GetObject and s3:ListBucket permissions" }
-                    null
-                }
-
-                else -> {
-                    throw e
-                }
-            }
+            if (e.statusCode() == 404 || (e.statusCode() == 403 && !mayExist(path))) null else throw e
         }
+
+    /**
+     * After a 403: S3 also answers it for a missing object, when the role may not list the bucket without condition on
+     * the prefix. The object is missing only if the bucket can be listed with its key: a caller must not take a real
+     * refusal for a missing object.
+     */
+    private fun mayExist(path: String): Boolean {
+        val key = key(path)
+        val exists =
+            try {
+                client.listObjectsV2 { it.bucket(bucket).prefix(key).maxKeys(1) }.contents().any { it.key() == key }
+            } catch (_: S3Exception) {
+                true
+            }
+        if (exists) {
+            logger.error { "access denied to the object $key of the bucket $bucket: check the s3:GetObject (and kms:Decrypt) permission on it, and s3:ListBucket on the bucket" }
+        }
+        return exists
+    }
 
     private companion object {
         val logger = KotlinLogging.logger {}
-        val ACCESS_DENIED = setOf(null, "", "403", "AccessDenied", "Forbidden")
     }
 }
