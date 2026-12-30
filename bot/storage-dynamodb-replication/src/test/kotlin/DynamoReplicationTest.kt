@@ -114,6 +114,7 @@ import java.util.Locale
 import java.util.ServiceLoader
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -633,5 +634,106 @@ class DynamoReplicationTest {
 
         val logs = getDatabase(ai.tock.nlp.front.storage.mongo.MONGO_DATABASE).getCollection<org.bson.Document>("parse_request_log")
         assertEquals(1, logs.countDocuments(org.bson.Document("applicationId", applicationId.toString())))
+    }
+
+    @Test
+    fun `GIVEN items of the admin WHEN the runtime adds a translation and locales to them THEN the admin has them, but not the translations it has deleted`() {
+        val namespace = "ns_${UUID.randomUUID().toString().take(8)}"
+
+        fun translation(
+            locale: Locale,
+            label: String,
+        ) = I18nLocalizedLabel(locale, textChat, label, false)
+
+        fun label(
+            id: String,
+            vararg translations: I18nLocalizedLabel,
+        ) = I18nLabel("${namespace}_$id".toId(), namespace, "test", linkedSetOf(*translations))
+
+        fun texts(label: I18nLabel) = labels.getLabelById(label._id)?.i18n?.associate { it.locale to it.label }
+
+        // the Studio has a blank translation for each locale of the bot
+        val translated = label("translated", translation(Locale.FRENCH, "bonjour"), translation(Locale.GERMAN, ""))
+        labels.save(translated)
+        I18nDynamoDAO.publish(translated)
+        I18nDynamoDAO.save(
+            translated.copy(i18n = LinkedHashSet(translated.i18n + translation(Locale.ENGLISH, "hello") + translation(Locale.GERMAN, "hallo"))),
+        )
+        // the next publication erases the translations before they are replicated
+        I18nDynamoDAO.publish(translated)
+        // published with a translation, that the admin has deleted since
+        val reduced = label("reduced", translation(Locale.FRENCH, "au revoir"))
+        labels.save(reduced)
+        I18nDynamoDAO.publish(reduced)
+        I18nDynamoDAO.publish(reduced.copy(i18n = LinkedHashSet(reduced.i18n + translation(Locale.ENGLISH, "bye"))))
+        val configurations = injector.provide<BotApplicationConfigurationDAO>()
+        val bot = BotConfiguration("bot", "bot", namespace, "nlp")
+        configurations.save(bot)
+        BotApplicationConfigurationDynamoDAO.save(bot.copy(supportedLocales = setOf(Locale.FRENCH)))
+
+        replication.replicateAll()
+
+        assertEquals(mapOf(Locale.FRENCH to "bonjour", Locale.ENGLISH to "hello", Locale.GERMAN to "hallo"), texts(translated))
+        assertEquals(mapOf(Locale.FRENCH to "au revoir"), texts(reduced))
+        assertEquals(
+            setOf(Locale.FRENCH),
+            configurations.getBotConfigurationsByNamespaceAndNameAndBotId(namespace, "bot", "bot")?.supportedLocales,
+        )
+    }
+
+    /** The process of the admin stops: unlike an exception, the position is not stored. */
+    private class Stopped : Error()
+
+    @Test
+    fun `GIVEN an admin that stops in the middle of a batch WHEN the replication starts again THEN the counters are added once`() {
+        replication.replicateAll()
+        val namespace = "ns_${UUID.randomUUID().toString().take(8)}"
+        val applicationId = newId<ApplicationDefinition>()
+        val labelIds = listOf("first", "second").map { "${namespace}_$it".toId<I18nLabel>() }
+        labelIds.forEach { I18nDynamoDAO.incrementLabelStat(I18nLabelStat(it, namespace, Locale.ENGLISH, textChat, null, count = 1)) }
+        val texts = listOf("premier", "second")
+        texts.forEach {
+            DynamoApplicationRuntimeConfiguration.save(sentence(applicationId, it, inbox), null)
+            ClassifiedSentenceDynamoDAO.incrementUnknownStat(applicationId, Locale.FRENCH, it)
+        }
+        val counted = mutableListOf<String>()
+        val stopped = mutableSetOf<String>()
+
+        /** Stops once at the second item of each stream. */
+        fun count(
+            stream: String,
+            item: String,
+        ) {
+            if (counted.any { it.startsWith(stream) } && stopped.add(stream)) throw Stopped()
+            counted += "$stream $item"
+        }
+        val countingLabels =
+            object : I18nDAO by labels {
+                override fun incrementLabelStat(stat: I18nLabelStat) = count("label", stat.labelId.toString())
+            }
+        val countingSentences =
+            object : ClassifiedSentenceDAO by sentences {
+                override fun incrementUnknownStat(
+                    applicationId: Id<ApplicationDefinition>,
+                    language: Locale,
+                    text: String,
+                ) = count("sentence", text)
+            }
+
+        fun restarted() =
+            DynamoReplication(
+                database,
+                injector.provide<BotApplicationConfigurationDAO>(),
+                stories,
+                features,
+                countingLabels,
+                interval = Duration.ofHours(1),
+                nlp = NlpTargets(countingSentences, injector.provide()),
+            )
+
+        repeat(2) { assertFailsWith<Stopped> { restarted().replicate() } }
+        restarted().replicateAll()
+
+        assertEquals((labelIds.map { "label $it" } + texts.map { "sentence $it" }).sorted(), counted.sorted())
     }
 }

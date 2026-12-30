@@ -41,7 +41,8 @@ data class StreamCheckpoint(
  * shards are read: the records of an item are given in order.
  *
  * The position in each shard is stored in [checkpoints] after each batch: a record is given at least once
- * (again if the process stops before the checkpoint), so [handler] must be idempotent. A record that fails is
+ * (again if the process stops before the checkpoint), so [handler] must be idempotent. The position is also stored
+ * after each [cumulative] record, that MongoDB would count twice. A record that fails is
  * given again at the next poll, at most [maxAttempts] times, then skipped.
  *
  * A page without records does not mean that the shard has none left: DynamoDB may return empty pages before the
@@ -58,6 +59,7 @@ internal class DynamoStreamReader(
     private val maxEmptyPages: Int = 20,
     private val streams: () -> DynamoDbStreamsClient = { DynamoStore.streamsClient },
     private val lease: ReplicationLease = ReplicationLease(checkpoints, "lease|$table"),
+    private val cumulative: (Record) -> Boolean = { false },
     private val handler: (Record) -> Unit,
 ) {
     private val logger = KotlinLogging.logger {}
@@ -198,6 +200,7 @@ internal class DynamoStreamReader(
                 }
                 sequenceNumber = recordSequence
                 count++
+                if (cumulative(record)) saveCheckpoint(id, sequenceNumber, false)
             }
             iterator = response.nextShardIterator()
             if (response.records().isEmpty()) {

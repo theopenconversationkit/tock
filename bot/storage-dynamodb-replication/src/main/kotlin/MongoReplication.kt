@@ -49,6 +49,7 @@ import ai.tock.storage.dynamodb.DOC
 import ai.tock.storage.dynamodb.DocumentCodec
 import ai.tock.storage.dynamodb.DynamoStore
 import ai.tock.storage.dynamodb.FeatureDynamoDAO
+import ai.tock.storage.dynamodb.I18nDynamoDAO
 import ai.tock.storage.dynamodb.PK
 import ai.tock.storage.dynamodb.PublicationManifest
 import ai.tock.storage.dynamodb.SK
@@ -56,6 +57,7 @@ import ai.tock.storage.dynamodb.UserTimelineDynamoDAO
 import ai.tock.translator.I18nDAO
 import ai.tock.translator.I18nLabel
 import ai.tock.translator.I18nLabelStat
+import ai.tock.translator.I18nLocalizedLabel
 import com.mongodb.client.model.ReplaceOptions
 import com.mongodb.kotlin.client.MongoDatabase
 import kotlinx.coroutines.runBlocking
@@ -98,6 +100,8 @@ internal data class DialogTextDocument(
  *   configurations created at the installation) is added through the admin DAOs, only if the admin does not have
  *   it: what the admin publishes comes back through the stream and is ignored, even if the admin has deleted it
  *   since (see [isCreatedByRuntime]);
+ * - what the runtime adds to the configuration of the admin (the translation of a label in a new locale, the locales
+ *   of a bot that has none) is added to the documents of the admin;
  * - the metrics are stored as they are, for the analytics of the Studio;
  * - the label statistics are increments: the difference between the new and the old counter is added.
  *
@@ -279,7 +283,10 @@ internal class MongoReplication(
         when {
             pk.startsWith("I18N#") && sk == "L" -> {
                 val label = image.document<I18nLabel>()
-                if (labels.getLabelById(label._id) == null && isCreatedByRuntime(pk, sk, PublicationManifest.LABEL, PublicationManifest.keyOf(label))) {
+                val existing = labels.getLabelById(label._id)
+                if (existing != null) {
+                    addLocalizedLabels(existing, label, record)
+                } else if (isCreatedByRuntime(pk, sk, PublicationManifest.LABEL, PublicationManifest.keyOf(label))) {
                     labels.save(label)
                 }
             }
@@ -325,13 +332,55 @@ internal class MongoReplication(
 
             pk == "BOT" -> {
                 val conf = image.document<BotConfiguration>()
-                if (applications.getBotConfigurationsByNamespaceAndNameAndBotId(conf.namespace, conf.name, conf.botId) == null &&
-                    isCreatedByRuntime(pk, sk, PublicationManifest.BOT, PublicationManifest.keyOf(conf))
-                ) {
+                val existing = applications.getBotConfigurationsByNamespaceAndNameAndBotId(conf.namespace, conf.name, conf.botId)
+                if (existing != null) {
+                    // the runtime sets the locales of a bot that has none
+                    if (existing.supportedLocales.isEmpty() && conf.supportedLocales.isNotEmpty()) {
+                        applications.save(existing.copy(supportedLocales = conf.supportedLocales))
+                    }
+                } else if (isCreatedByRuntime(pk, sk, PublicationManifest.BOT, PublicationManifest.keyOf(conf))) {
                     applications.save(conf)
                 }
             }
         }
+    }
+
+    /**
+     * Adds to the label of the admin the translations added by the runtime in this [record]. The publications of the
+     * admin are ignored: a translation deleted in the Studio since is not created again.
+     */
+    private fun addLocalizedLabels(
+        existing: I18nLabel,
+        label: I18nLabel,
+        record: Record,
+    ) {
+        if (record.dynamodb().newImage()?.containsKey(I18nDynamoDAO.SAVED_BY_RUNTIME) != true) return
+
+        fun I18nLocalizedLabel.key() = Triple(locale, interfaceType, connectorId)
+        val previous =
+            record
+                .dynamodb()
+                .oldImage()
+                ?.takeIf { it.containsKey(DOC) }
+                ?.document<I18nLabel>()
+                ?.i18n
+                .orEmpty()
+        // the Studio creates blank translations, that the runtime ignores
+        val known = (previous + existing.i18n).filter { it.label.isNotBlank() }.map { it.key() }.toSet()
+        val added = label.i18n.filter { it.label.isNotBlank() && it.key() !in known }
+        if (added.isNotEmpty()) {
+            val addedKeys = added.map { it.key() }.toSet()
+            labels.save(existing.copy(i18n = LinkedHashSet(existing.i18n.filterNot { it.key() in addedKeys } + added)))
+        }
+    }
+
+    /**
+     * True if the record is added to what MongoDB has (a counter, a log without id) instead of replacing it: it must not
+     * be given again.
+     */
+    fun isCumulative(record: Record): Boolean {
+        val pk = record.dynamodb().keys().str(PK) ?: return false
+        return pk.startsWith("I18NSTAT#") || pk.startsWith("PARSELOG#") || record.dynamodb().newImage()?.containsKey(ClassifiedSentenceDynamoDAO.UNKNOWN_COUNT) == true
     }
 
     fun applySentence(record: Record) {

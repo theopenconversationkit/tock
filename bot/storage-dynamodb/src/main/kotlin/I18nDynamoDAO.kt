@@ -16,6 +16,7 @@
 
 package ai.tock.storage.dynamodb
 
+import ai.tock.shared.InternalTockApi
 import ai.tock.shared.defaultLocale
 import ai.tock.shared.defaultNamespace
 import ai.tock.shared.longProperty
@@ -31,6 +32,7 @@ import ai.tock.translator.I18nLabelStateFilter.VALIDATED
 import ai.tock.translator.I18nLocalizedLabel
 import mu.KotlinLogging
 import org.litote.kmongo.Id
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue
 import software.amazon.awssdk.services.dynamodb.model.ReturnConsumedCapacity
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -55,6 +57,10 @@ object I18nDynamoDAO : I18nDAO {
     private val alternativeIndexTtlSeconds = longProperty("tock_bot_alternative_index_ttl_hours", 1) * 3600
 
     private const val LABEL_SK = "L"
+
+    /** Attribute of the labels written by the runtime: the labels published by the admin do not have it. */
+    @InternalTockApi
+    const val SAVED_BY_RUNTIME = "rt"
     private const val COUNT = "count"
     private const val LAST_UPDATE = "lastUpdate"
 
@@ -132,7 +138,7 @@ object I18nDynamoDAO : I18nDAO {
                 defaultI18n = withDefault.defaultI18n ?: existing?.defaultI18n ?: emptySet(),
                 version = withDefault.version ?: existing?.version ?: 0,
             )
-        write(stored, existing)
+        write(stored, existing, mapOf(SAVED_BY_RUNTIME to n(1)))
     }
 
     /** Stores [label] as it is, as published by the admin. */
@@ -143,11 +149,12 @@ object I18nDynamoDAO : I18nDAO {
     private fun write(
         stored: I18nLabel,
         existing: I18nLabel?,
+        attributes: Map<String, AttributeValue> = emptyMap(),
     ) {
         val document = b(DocumentCodec.encode(stored))
         DynamoStore.transactWrite(
             listOfNotNull(
-                DynamoStore.transactPut(configTable, DynamoStore.key(labelPk(stored._id), LABEL_SK) + (DOC to document)),
+                DynamoStore.transactPut(configTable, DynamoStore.key(labelPk(stored._id), LABEL_SK) + (DOC to document) + attributes),
                 DynamoStore.transactPut(configTable, DynamoStore.key(namespacePk(stored.namespace), stored._id.toString()) + (DOC to document)),
                 existing
                     ?.takeIf { it.namespace != stored.namespace }

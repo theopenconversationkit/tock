@@ -57,10 +57,10 @@ class DynamoReplication(
 
     private val readers =
         listOf(
-            DynamoStreamReader(DynamoStore.runtimeTable, checkpoints) { replication.applyRuntime(it) },
+            DynamoStreamReader(DynamoStore.runtimeTable, checkpoints, cumulative = replication::isCumulative) { replication.applyRuntime(it) },
             DynamoStreamReader(DynamoStore.configTable, checkpoints) { replication.applyConfiguration(it) },
         ) +
-            listOfNotNull(nlp?.let { DynamoStreamReader(DynamoStore.sentenceTable, checkpoints) { replication.applySentence(it) } })
+            listOfNotNull(nlp?.let { DynamoStreamReader(DynamoStore.sentenceTable, checkpoints, cumulative = replication::isCumulative) { replication.applySentence(it) } })
 
     private var scheduler: ScheduledExecutorService? = null
 
