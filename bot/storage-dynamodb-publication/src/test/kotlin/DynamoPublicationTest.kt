@@ -70,9 +70,11 @@ import com.github.salomonbrys.kodein.Kodein
 import com.github.salomonbrys.kodein.KodeinInjector
 import com.github.salomonbrys.kodein.bind
 import com.github.salomonbrys.kodein.provider
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
@@ -166,6 +168,7 @@ class DynamoPublicationTest {
     private val entityTypes = CopyOnWriteArrayList<EntityTypeDefinition>()
     private val dictionaries = CopyOnWriteArrayList<DictionaryData>()
     private val sentences = CopyOnWriteArrayList<ClassifiedSentence>()
+    private val sentenceListeners = CopyOnWriteArrayList<(ClassifiedSentence) -> Unit>()
     private val namespaceConfigurations = CopyOnWriteArrayList<NamespaceConfiguration>()
     private val nlpSources =
         NlpSources(
@@ -189,6 +192,7 @@ class DynamoPublicationTest {
             sentences =
                 mockk {
                     every { getSentences(null, null, any()) } answers { sentences.filter { it.status == thirdArg() } }
+                    every { listenSentenceChanges(any()) } answers { sentenceListeners += firstArg<(ClassifiedSentence) -> Unit>() }
                     // the incremental publication: the sentences of an application modified after a date
                     every { search(any()) } answers {
                         val query = firstArg<SentencesQuery>()
@@ -745,6 +749,35 @@ class DynamoPublicationTest {
         listeners.forEach { it() }
         waitUntil { exact("supprimée") == null }
         assertNotNull(exact("salut"))
+    }
+
+    @Test
+    fun `GIVEN a started publication WHEN a sentence is validated in the admin THEN it is published at once, and the inbox does not trigger a publication`() {
+        nlpApplications += nlpApplication
+        sentences += sentence("bonjour")
+        // another instance: it keeps the fingerprints of the sentences in memory
+        val publication =
+            DynamoPublication(applicationDAO, storyDAO, featureDAO, i18nDAO, nlp = nlpSources, interval = Duration.ofHours(1), debounce = Duration.ofMillis(100))
+        publication.start()
+        waitUntil { exact("bonjour") != null }
+
+        fun saved(sentence: ClassifiedSentence) {
+            sentences.removeIf { it.text == sentence.text }
+            sentences += sentence
+            sentenceListeners.forEach { it(sentence) }
+        }
+        saved(sentence("salut"))
+        waitUntil { exact("salut") != null }
+        saved(sentence("salut", inbox))
+        waitUntil { exact("salut") == null }
+
+        // neither a sentence of the inbox nor a new usage of a published one
+        clearMocks(nlpSources.sentences, answers = false)
+        saved(sentence("dans l'inbox", inbox))
+        saved(sentence("bonjour").copy(usageCount = 10))
+        Thread.sleep(500)
+        verify(exactly = 0) { nlpSources.sentences.search(any()) }
+        publication.stop()
     }
 
     @Test

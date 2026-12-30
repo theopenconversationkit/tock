@@ -37,6 +37,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 
 /** The NLP DAOs of the admin (MongoDB), read by the publication. */
 class NlpSources(
@@ -87,7 +88,9 @@ internal class SentencePublication(
         val deleted: Int,
     )
 
-    private var published: MutableMap<SentenceKey, String>? = null
+    // read by the listener of the changes, in another thread
+    @Volatile
+    private var published: ConcurrentHashMap<SentenceKey, String>? = null
     private var lastPublication: Instant? = null
     private var lastComplete: Instant? = null
 
@@ -99,12 +102,21 @@ internal class SentencePublication(
         completeRequested = true
     }
 
+    /**
+     * True if this [sentence], saved in the admin, differs from the published one. The sentences of the inbox, saved at
+     * each request of the users, do not need a publication.
+     */
+    fun isToPublish(sentence: ClassifiedSentence): Boolean {
+        val fingerprint = published?.get(ClassifiedSentenceDynamoDAO.keyOf(sentence))
+        return if (sentence.isPublished()) fingerprint != fingerprint(sentence) else fingerprint != null
+    }
+
     /** The modified sentences are read from this delay before the previous publication: the clocks may differ a little. */
     private val margin = Duration.ofMinutes(1)
 
     fun publish(): Result {
         val start = clock.instant()
-        val fingerprints = published ?: ClassifiedSentenceDynamoDAO.publishedFingerprints().toMutableMap().also { published = it }
+        val fingerprints = published ?: ConcurrentHashMap(ClassifiedSentenceDynamoDAO.publishedFingerprints()).also { published = it }
         val since = lastPublication
         val complete = completeRequested || since == null || lastComplete?.let { Duration.between(it, start) >= completeInterval } != false
         completeRequested = false

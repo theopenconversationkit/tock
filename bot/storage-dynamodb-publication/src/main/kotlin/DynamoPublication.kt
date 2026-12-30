@@ -198,6 +198,7 @@ class DynamoPublication(
             listen("intents") { nlp.intents.listenIntentDefinitionChanges(structure) }
             listen("entity types") { nlp.entityTypes.listenEntityTypeChanges(structure) }
             listen("dictionaries") { nlp.entityTypes.listenDictionaryDataChanges { request(setOf(Kind.NLP_DICTIONARY)) } }
+            listen("sentences") { nlp.sentences.listenSentenceChanges { if (sentences?.isToPublish(it) == true) request(setOf(Kind.NLP_SENTENCE)) } }
             nlp.namespaces?.let { namespaces -> listen("namespace configurations") { namespaces.listenNamespaceConfigurationChanges { request(setOf(Kind.NLP_NAMESPACE)) } } }
         }
         logger.info { "publication of the admin configuration to DynamoDB started" }

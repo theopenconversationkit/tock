@@ -109,4 +109,10 @@ interface ClassifiedSentenceDAO {
      * Returns sentence channel source.
      */
     fun configurations(applicationId: Id<ApplicationDefinition>): List<String>
+
+    /**
+     * Listens the saved sentences. The deletions, the bulk updates and the updates of the counters are not reported.
+     * By default, the changes are not listened.
+     */
+    fun listenSentenceChanges(listener: (ClassifiedSentence) -> Unit) {}
 }

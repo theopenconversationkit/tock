@@ -47,6 +47,7 @@ import ai.tock.nlp.front.storage.mongo.ClassifiedSentenceCol_.Companion.Text
 import ai.tock.nlp.front.storage.mongo.ClassifiedSentenceCol_.Companion.UnknownCount
 import ai.tock.nlp.front.storage.mongo.ClassifiedSentenceCol_.Companion.UpdateDate
 import ai.tock.nlp.front.storage.mongo.ClassifiedSentenceCol_.Companion.UsageCount
+import ai.tock.nlp.front.storage.mongo.MongoFrontConfiguration.asyncDatabase
 import ai.tock.nlp.front.storage.mongo.MongoFrontConfiguration.database
 import ai.tock.nlp.front.storage.mongo.ParseRequestLogMongoDAO.ParseRequestLogStatCol
 import ai.tock.shared.Executor
@@ -62,6 +63,7 @@ import ai.tock.shared.normalize
 import ai.tock.shared.provide
 import ai.tock.shared.safeCollation
 import ai.tock.shared.security.UserLogin
+import ai.tock.shared.watch
 import com.mongodb.ReadPreference.secondaryPreferred
 import com.mongodb.client.model.Collation
 import com.mongodb.client.model.IndexOptions
@@ -76,6 +78,7 @@ import org.litote.kmongo.MongoOperator.elemMatch
 import org.litote.kmongo.MongoOperator.pull
 import org.litote.kmongo.and
 import org.litote.kmongo.combine
+import org.litote.kmongo.coroutine.getCollection
 import org.litote.kmongo.descendingSort
 import org.litote.kmongo.distinct
 import org.litote.kmongo.eq
@@ -235,6 +238,15 @@ internal object ClassifiedSentenceMongoDAO : ClassifiedSentenceDAO {
             logger.error(e)
         }
         c
+    }
+
+    private val asyncCol by lazy {
+        asyncDatabase.getCollection<ClassifiedSentenceCol>("classified_sentence")
+    }
+
+    override fun listenSentenceChanges(listener: (ClassifiedSentence) -> Unit) {
+        // only the insertions and the replacements have a full document, not the updates (of the counters, mostly)
+        asyncCol.watch { change -> change.fullDocument?.let { listener(it.toSentence()) } }
     }
 
     override fun updateFormattedSentences(applicationId: Id<ApplicationDefinition>) {
