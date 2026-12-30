@@ -77,7 +77,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.github.salomonbrys.kodein.Kodein
 import com.github.salomonbrys.kodein.KodeinInjector
+import com.github.salomonbrys.kodein.bind
 import com.github.salomonbrys.kodein.instance
+import com.github.salomonbrys.kodein.provider
 import com.mongodb.kotlin.client.MongoDatabase
 import io.mockk.every
 import io.mockk.mockk
@@ -527,8 +529,16 @@ class DynamoReplicationTest {
         assertEquals(position, positions())
     }
 
+    private fun startedThreads(): Set<Thread> =
+        Thread
+            .getAllStackTraces()
+            .keys
+            .filter { it.name == "tock-dynamodb-replication" }
+            .toSet()
+
     @Test
     fun `GIVEN the replication enabled WHEN the modules of the admin are injected THEN the replication starts`() {
+        val initialInjector = tockInternalInjector
         System.setProperty("tock_dynamodb_replication_enabled", "true")
         try {
             val service =
@@ -536,13 +546,30 @@ class DynamoReplicationTest {
                     .load(ai.tock.shared.service.BotAdditionalModulesService::class.java)
                     .filterIsInstance<DynamoReplicationModulesService>()
                     .single()
-            Kodein {
-                import(sharedTestModule)
-                import(botMongoModule)
-                service.customModules().forEach { import(it) }
+            val previousThreads = startedThreads()
+            // as the admin: the modules are ready before the global injector is injected, and the DAOs read this injector
+            tockInternalInjector = KodeinInjector()
+            injector.inject(
+                Kodein {
+                    import(sharedTestModule)
+                    import(botMongoModule)
+                    bind<I18nDAO>(overrides = true) with
+                        provider {
+                            injector.provide<FeatureDAO>()
+                            initialInjector.provider<I18nDAO>().value.invoke()
+                        }
+                    // loaded by BotIoc and by FrontIoc
+                    repeat(2) { service.customModules().forEach { import(it) } }
+                },
+            )
+            val started = assertNotNull(DynamoReplicationModulesService.replication)
+            try {
+                assertEquals(1, (startedThreads() - previousThreads).size, "started once")
+            } finally {
+                started.stop()
             }
-            assertNotNull(DynamoReplicationModulesService.replication).stop()
         } finally {
+            tockInternalInjector = initialInjector
             System.clearProperty("tock_dynamodb_replication_enabled")
         }
         assertEquals(emptySet(), DynamoReplicationModulesService().customModules())

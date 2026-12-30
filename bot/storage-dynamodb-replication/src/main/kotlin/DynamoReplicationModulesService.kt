@@ -20,6 +20,7 @@ import ai.tock.bot.mongo.MONGO_DATABASE
 import ai.tock.nlp.front.service.storage.ClassifiedSentenceDAO
 import ai.tock.nlp.front.service.storage.ParseRequestLogDAO
 import ai.tock.shared.booleanProperty
+import ai.tock.shared.injector
 import ai.tock.shared.longProperty
 import ai.tock.shared.service.BotAdditionalModulesService
 import com.github.salomonbrys.kodein.Kodein
@@ -43,36 +44,47 @@ class DynamoReplicationModulesService : BotAdditionalModulesService {
         if (booleanProperty("tock_dynamodb_replication_enabled", false)) {
             setOf(
                 Kodein.Module {
-                    onReady {
-                        try {
-                            replication =
-                                DynamoReplication(
-                                    database = instance(MONGO_DATABASE),
-                                    applications = instance(),
-                                    stories = instance(),
-                                    features = instance(),
-                                    labels = instance(),
-                                    indicators = instanceOrNull(),
-                                    nlp =
-                                        instanceOrNull<ClassifiedSentenceDAO>()?.let { sentences ->
-                                            instanceOrNull<ParseRequestLogDAO>()?.let { NlpTargets(sentences, it) }
-                                        },
-                                    interval = Duration.ofMillis(longProperty("tock_dynamodb_replication_interval_in_ms", 5000)),
-                                ).also { it.start() }
-                        } catch (e: Exception) {
-                            logger.error(e) { "the replication from DynamoDB could not start" }
-                        }
-                    }
+                    // the DAOs of the admin read the global injector, which is not injected yet when the modules are ready
+                    onReady { injector.onInjected { start(it) } }
                 },
             )
         } else {
             emptySet()
         }
 
+    private fun start(kodein: Kodein) {
+        // BotIoc and FrontIoc both load the additional modules, and the admin injects them all: a single replication starts
+        synchronized(DynamoReplicationModulesService::class.java) {
+            if (startedWith === kodein) return
+            startedWith = kodein
+        }
+        try {
+            replication =
+                DynamoReplication(
+                    database = kodein.instance(MONGO_DATABASE),
+                    applications = kodein.instance(),
+                    stories = kodein.instance(),
+                    features = kodein.instance(),
+                    labels = kodein.instance(),
+                    indicators = kodein.instanceOrNull(),
+                    nlp =
+                        kodein.instanceOrNull<ClassifiedSentenceDAO>()?.let { sentences ->
+                            kodein.instanceOrNull<ParseRequestLogDAO>()?.let { NlpTargets(sentences, it) }
+                        },
+                    interval = Duration.ofMillis(longProperty("tock_dynamodb_replication_interval_in_ms", 5000)),
+                ).also { it.start() }
+        } catch (e: Exception) {
+            logger.error(e) { "the replication from DynamoDB could not start" }
+        }
+    }
+
     companion object {
         /** The replication started in this process, if any. */
         @Volatile
         var replication: DynamoReplication? = null
             private set
+
+        /** The injected modules that have started [replication]. */
+        private var startedWith: Kodein? = null
     }
 }

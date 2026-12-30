@@ -22,6 +22,7 @@ import ai.tock.nlp.front.service.storage.EntityTypeDefinitionDAO
 import ai.tock.nlp.front.service.storage.IntentDefinitionDAO
 import ai.tock.nlp.front.service.storage.NamespaceConfigurationDAO
 import ai.tock.shared.booleanProperty
+import ai.tock.shared.injector
 import ai.tock.shared.longProperty
 import ai.tock.shared.service.BotAdditionalModulesService
 import com.github.salomonbrys.kodein.Kodein
@@ -48,36 +49,44 @@ class DynamoPublicationModulesService : BotAdditionalModulesService {
         if (booleanProperty("tock_dynamodb_publication_enabled", false)) {
             setOf(
                 Kodein.Module {
-                    onReady {
-                        try {
-                            publication =
-                                DynamoPublication(
-                                    applicationConfigurations = instance(),
-                                    stories = instance(),
-                                    features = instance(),
-                                    labels = instance(),
-                                    settings =
-                                        BotSettingsSources(
-                                            rag = instanceOrNull(),
-                                            vectorStore = instanceOrNull(),
-                                            observability = instanceOrNull(),
-                                            compressor = instanceOrNull(),
-                                            businessRules = instanceOrNull(),
-                                        ),
-                                    indicators = instanceOrNull(),
-                                    nlp = nlpSources(),
-                                    interval = Duration.ofSeconds(longProperty("tock_dynamodb_publication_interval_in_s", 300)),
-                                    sentenceCompleteInterval = Duration.ofMinutes(longProperty("tock_dynamodb_publication_sentences_complete_interval_in_min", 60)),
-                                ).also { it.start() }
-                        } catch (e: Exception) {
-                            logger.error(e) { "the publication to DynamoDB could not start" }
-                        }
-                    }
+                    // the DAOs of the admin read the global injector, which is not injected yet when the modules are ready
+                    onReady { injector.onInjected { start(it) } }
                 },
             )
         } else {
             emptySet()
         }
+
+    private fun start(kodein: Kodein) {
+        // BotIoc and FrontIoc both load the additional modules, and the admin injects them all: a single publication starts
+        synchronized(DynamoPublicationModulesService::class.java) {
+            if (startedWith === kodein) return
+            startedWith = kodein
+        }
+        try {
+            publication =
+                DynamoPublication(
+                    applicationConfigurations = kodein.instance(),
+                    stories = kodein.instance(),
+                    features = kodein.instance(),
+                    labels = kodein.instance(),
+                    settings =
+                        BotSettingsSources(
+                            rag = kodein.instanceOrNull(),
+                            vectorStore = kodein.instanceOrNull(),
+                            observability = kodein.instanceOrNull(),
+                            compressor = kodein.instanceOrNull(),
+                            businessRules = kodein.instanceOrNull(),
+                        ),
+                    indicators = kodein.instanceOrNull(),
+                    nlp = kodein.nlpSources(),
+                    interval = Duration.ofSeconds(longProperty("tock_dynamodb_publication_interval_in_s", 300)),
+                    sentenceCompleteInterval = Duration.ofMinutes(longProperty("tock_dynamodb_publication_sentences_complete_interval_in_min", 60)),
+                ).also { it.start() }
+        } catch (e: Exception) {
+            logger.error(e) { "the publication to DynamoDB could not start" }
+        }
+    }
 
     private fun Kodein.nlpSources(): NlpSources? {
         val applications = instanceOrNull<ApplicationDefinitionDAO>() ?: return null
@@ -92,5 +101,8 @@ class DynamoPublicationModulesService : BotAdditionalModulesService {
         @Volatile
         var publication: DynamoPublication? = null
             private set
+
+        /** The injected modules that have started [publication]. */
+        private var startedWith: Kodein? = null
     }
 }

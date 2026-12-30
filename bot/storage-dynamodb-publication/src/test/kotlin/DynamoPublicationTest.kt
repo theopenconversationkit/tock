@@ -47,7 +47,10 @@ import ai.tock.nlp.front.storage.dynamodb.ClassifiedSentenceDynamoDAO
 import ai.tock.nlp.front.storage.dynamodb.DynamoApplicationRuntimeConfiguration
 import ai.tock.nlp.front.storage.dynamodb.EntityTypeDefinitionDynamoDAO
 import ai.tock.nlp.front.storage.dynamodb.NamespaceConfigurationDynamoDAO
+import ai.tock.shared.injector
+import ai.tock.shared.provide
 import ai.tock.shared.service.BotAdditionalModulesService
+import ai.tock.shared.tockInternalInjector
 import ai.tock.storage.dynamodb.BotApplicationConfigurationDynamoDAO
 import ai.tock.storage.dynamodb.DynamoChanges
 import ai.tock.storage.dynamodb.DynamoStore
@@ -64,6 +67,7 @@ import ai.tock.translator.I18nLabelValue
 import ai.tock.translator.I18nLocalizedLabel
 import ai.tock.translator.UserInterfaceType.textChat
 import com.github.salomonbrys.kodein.Kodein
+import com.github.salomonbrys.kodein.KodeinInjector
 import com.github.salomonbrys.kodein.bind
 import com.github.salomonbrys.kodein.provider
 import io.mockk.coEvery
@@ -474,26 +478,46 @@ class DynamoPublicationTest {
         waitUntil { runtimeStories().size == 4 }
     }
 
+    private fun startedThreads(): Set<Thread> =
+        Thread
+            .getAllStackTraces()
+            .keys
+            .filter { it.name == "tock-dynamodb-publication" }
+            .toSet()
+
     @Test
     fun `GIVEN the publication enabled WHEN the modules of the admin are injected THEN the publication starts`() {
         givenAnAdmin()
+        val initialInjector = tockInternalInjector
         System.setProperty("tock_dynamodb_publication_enabled", "true")
         try {
             val service = ServiceLoader.load(BotAdditionalModulesService::class.java).filterIsInstance<DynamoPublicationModulesService>().single()
-            Kodein {
-                bind<BotApplicationConfigurationDAO>() with provider { applicationDAO }
-                bind<StoryDefinitionConfigurationDAO>() with provider { storyDAO }
-                bind<FeatureDAO>() with provider { featureDAO }
-                bind<I18nDAO>() with provider { i18nDAO }
-                service.customModules().forEach { import(it) }
-            }
+            val previousThreads = startedThreads()
+            // as the admin: the modules are ready before the global injector is injected, and the DAOs read this injector
+            tockInternalInjector = KodeinInjector()
+            injector.inject(
+                Kodein {
+                    bind<BotApplicationConfigurationDAO>() with
+                        provider {
+                            injector.provide<FeatureDAO>()
+                            applicationDAO
+                        }
+                    bind<StoryDefinitionConfigurationDAO>() with provider { storyDAO }
+                    bind<FeatureDAO>() with provider { featureDAO }
+                    bind<I18nDAO>() with provider { i18nDAO }
+                    // loaded by BotIoc and by FrontIoc
+                    repeat(2) { service.customModules().forEach { import(it) } }
+                },
+            )
             val started = assertNotNull(DynamoPublicationModulesService.publication)
             try {
+                assertEquals(1, (startedThreads() - previousThreads).size, "started once")
                 waitUntil { runtimeStories().size == 2 }
             } finally {
                 started.stop()
             }
         } finally {
+            tockInternalInjector = initialInjector
             System.clearProperty("tock_dynamodb_publication_enabled")
         }
     }
