@@ -111,8 +111,18 @@ internal class DynamoStreamReader(
         }
     }
 
+    private var missingStreamLogged = false
+
     private fun read(): Int {
-        val streamArn = streamArn() ?: return 0
+        val streamArn = streamArn()
+        if (streamArn == null) {
+            if (!missingStreamLogged) {
+                logger.error { "the DynamoDB table $table has no stream: the writes of the runtime are not replicated until it is enabled (NEW_AND_OLD_IMAGES)" }
+                missingStreamLogged = true
+            }
+            return 0
+        }
+        missingStreamLogged = false
         val shards = shards(streamArn)
         val ids = shards.map { it.shardId() }.toSet()
         iterators.keys.retainAll(ids)

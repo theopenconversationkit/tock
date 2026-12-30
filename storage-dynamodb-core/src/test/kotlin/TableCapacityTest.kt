@@ -175,6 +175,25 @@ class TableCapacityTest {
     }
 
     @Test
+    fun `GIVEN tables created without stream nor expiration WHEN a process that may not create tables starts THEN it enables them`() {
+        DynamoStore.createTables(client, "external_", TableCapacity.fromProperties())
+        val tables = listOf("external_config", "external_runtime", "external_nlp_sentence")
+        tables.forEach { table ->
+            client.updateTable { it.tableName(table).streamSpecification { stream -> stream.streamEnabled(false) } }
+            client.updateTimeToLive { it.tableName(table).timeToLiveSpecification { ttl -> ttl.attributeName(TTL).enabled(false) } }
+        }
+
+        DynamoStore.createTables(intercepted { if (it == "createTable") throw failure("AccessDeniedException") }, "external_", TableCapacity.fromProperties())
+
+        tables.forEach { table ->
+            val description = client.describeTable { it.tableName(table) }.table()
+            assertEquals(true, description.streamSpecification()?.streamEnabled())
+            val expiration = client.describeTimeToLive { it.tableName(table) }.timeToLiveDescription()
+            assertEquals(TimeToLiveStatus.ENABLED, expiration.timeToLiveStatus())
+        }
+    }
+
+    @Test
     fun `GIVEN tables without stream WHEN several processes enable it THEN all of them start`() {
         DynamoStore.createTables(client, "stream_", TableCapacity.fromProperties())
         val tables = listOf("stream_config", "stream_runtime", "stream_nlp_sentence")
@@ -206,6 +225,9 @@ class TableCapacityTest {
         assertEquals(Region.EU_WEST_1, DynamoStore.region("eu-west-1", null) { Region.US_EAST_1 })
         assertEquals(Region.EU_WEST_3, DynamoStore.region(null, "http://localhost:8000") { Region.US_EAST_1 })
         assertEquals(Region.EU_WEST_3, DynamoStore.region(null, null) { error("no region") })
+        // a VPC or a FIPS endpoint is not an emulator
+        assertEquals(Region.US_EAST_1, DynamoStore.region(null, "https://vpce-1.dynamodb.us-east-1.vpce.amazonaws.com") { Region.US_EAST_1 })
+        assertEquals(Region.US_EAST_1, DynamoStore.region(null, "https://dynamodb-fips.us-east-1.amazonaws.com") { Region.US_EAST_1 })
     }
 
     @Test

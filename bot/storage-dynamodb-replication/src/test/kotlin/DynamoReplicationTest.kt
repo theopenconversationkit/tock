@@ -72,6 +72,9 @@ import ai.tock.translator.I18nLabel
 import ai.tock.translator.I18nLabelStat
 import ai.tock.translator.I18nLocalizedLabel
 import ai.tock.translator.UserInterfaceType.textChat
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.github.salomonbrys.kodein.Kodein
 import com.github.salomonbrys.kodein.KodeinInjector
 import com.github.salomonbrys.kodein.instance
@@ -89,14 +92,18 @@ import org.litote.kmongo.findOneById
 import org.litote.kmongo.getCollection
 import org.litote.kmongo.newId
 import org.litote.kmongo.toId
+import org.slf4j.LoggerFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
+import software.amazon.awssdk.services.dynamodb.model.BillingMode
 import software.amazon.awssdk.services.dynamodb.model.DescribeStreamRequest
 import software.amazon.awssdk.services.dynamodb.model.DescribeStreamResponse
 import software.amazon.awssdk.services.dynamodb.model.GetRecordsRequest
 import software.amazon.awssdk.services.dynamodb.model.GetRecordsResponse
 import software.amazon.awssdk.services.dynamodb.model.GetShardIteratorRequest
 import software.amazon.awssdk.services.dynamodb.model.GetShardIteratorResponse
+import software.amazon.awssdk.services.dynamodb.model.KeyType
+import software.amazon.awssdk.services.dynamodb.model.ScalarAttributeType
 import software.amazon.awssdk.services.dynamodb.streams.DynamoDbStreamsClient
 import java.time.Duration
 import java.time.Instant
@@ -471,6 +478,28 @@ class DynamoReplicationTest {
         assertEquals(false, next.renew())
         Thread.sleep(300)
         assertTrue(next.acquire())
+    }
+
+    @Test
+    fun `GIVEN a table without stream WHEN it is polled THEN it is logged once`() {
+        DynamoStore.client.createTable {
+            it
+                .tableName("no_stream")
+                .billingMode(BillingMode.PAY_PER_REQUEST)
+                .attributeDefinitions({ attribute -> attribute.attributeName("pk").attributeType(ScalarAttributeType.S) })
+                .keySchema({ key -> key.attributeName("pk").keyType(KeyType.HASH) })
+        }
+        val logger = LoggerFactory.getLogger(DynamoStreamReader::class.java) as Logger
+        val logs = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(logs)
+        try {
+            val reader = DynamoStreamReader("no_stream", database.getCollection<StreamCheckpoint>("no_stream_checkpoint")) {}
+            repeat(3) { assertEquals(0, reader.poll()) }
+        } finally {
+            logger.detachAppender(logs)
+        }
+
+        assertEquals(1, logs.list.count { "no_stream has no stream" in it.formattedMessage })
     }
 
     @Test

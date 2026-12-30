@@ -76,6 +76,7 @@ import java.time.Duration
 import java.util.concurrent.atomic.DoubleAdder
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import kotlin.random.Random
 
 private val logger = KotlinLogging.logger {}
 
@@ -120,15 +121,23 @@ object DynamoStore {
         region(propertyOrNull("tock_dynamodb_region"), propertyOrNull("tock_dynamodb_endpoint")) { DefaultAwsRegionProviderChain().region }
     }
 
-    /** The [configured] region, or the one of the [environment], which is not read for an emulator ([endpoint]). */
+    /**
+     * The [configured] region, or the one of the [environment], which is not read for an emulator: an [endpoint] outside
+     * of AWS (unlike a VPC or a FIPS endpoint, whose requests are signed for their region).
+     */
     internal fun region(
         configured: String?,
         endpoint: String?,
         environment: () -> Region?,
     ): Region =
         configured?.takeUnless { it.isBlank() }?.let { Region.of(it) }
-            ?: (if (endpoint == null) runCatching(environment).getOrNull() else null)
+            ?: (if (endpoint == null || isAws(endpoint)) runCatching(environment).getOrNull() else null)
             ?: Region.EU_WEST_3
+
+    private fun isAws(endpoint: String): Boolean =
+        runCatching { URI(endpoint).host }.getOrNull().orEmpty().let { host ->
+            listOf(".amazonaws.com", ".amazonaws.com.cn", ".api.aws").any { host.endsWith(it) }
+        }
 
     val client: DynamoDbClient by lazy {
         DynamoDbClient
@@ -202,10 +211,10 @@ object DynamoStore {
         prefix: String,
         capacity: TableCapacity,
     ) {
-        ifAllowed("${prefix}config") { createTable(client, it, capacity) }
+        createTable(client, "${prefix}config", capacity)
         // the runtime index only gives dialog ids: an ALL projection would copy each dialog header at each turn
-        ifAllowed("${prefix}runtime") { createTable(client, it, capacity, gsi1 = true, projection = ProjectionType.KEYS_ONLY) }
-        ifAllowed("${prefix}nlp_sentence") { createTable(client, it, capacity, gsi1 = true, gsi2 = true) }
+        createTable(client, "${prefix}runtime", capacity, gsi1 = true, projection = ProjectionType.KEYS_ONLY)
+        createTable(client, "${prefix}nlp_sentence", capacity, gsi1 = true, gsi2 = true)
     }
 
     private fun createTable(
@@ -263,25 +272,50 @@ object DynamoStore {
             logger.info { "DynamoDB table $name created (${capacity.billingMode})" }
         } catch (_: ResourceInUseException) {
             logger.debug { "DynamoDB table $name already exists" }
-            val table = awaitCreated(client, name)
-            if (streamsEnabled && table.streamSpecification()?.streamEnabled() != true) {
-                enableStream(client, name)
+            ifAllowed({ "check the DynamoDB table $name: its stream and the expiration of its items must be enabled" }) {
+                checkTable(client, name, awaitCreated(client, name))
             }
-            // the process that created the table may have died before
-            enableTimeToLive(client, name)
+        } catch (e: DynamoDbException) {
+            if (!e.isAccessDenied()) throw e
+            // the table may exist: the permission is checked first
+            ifAllowed({ "create nor check the DynamoDB table $name: it must exist, with its stream and the expiration of its items" }) {
+                try {
+                    // a single description: this process does not wait for a table that nobody may be creating
+                    checkTable(client, name, client.describeTable { it.tableName(name) }.table())
+                } catch (_: ResourceNotFoundException) {
+                    logger.error { "the DynamoDB table $name does not exist, and this process is not allowed to create it: ${e.message}" }
+                }
+            }
         }
     }
 
-    /** A runtime may only have the permissions on the items of the table [name]: the admin has created it. */
-    private fun ifAllowed(
+    /** Enables the stream and the expiration of the items of an existing [table], if they are not. */
+    private fun checkTable(
+        client: DynamoDbClient,
         name: String,
-        create: (String) -> Unit,
+        table: TableDescription,
+    ) {
+        if (streamsEnabled && table.streamSpecification()?.streamEnabled() != true) {
+            ifAllowed({ "enable the stream of the DynamoDB table $name: its writes are not copied to the MongoDB of the admin" }) {
+                enableStream(client, name)
+            }
+        }
+        // the process that created the table may have died before
+        enableTimeToLive(client, name)
+    }
+
+    private fun DynamoDbException.isAccessDenied(): Boolean = awsErrorDetails()?.errorCode() == "AccessDeniedException"
+
+    /** A runtime may only have the permissions on the items of the tables: the admin has created them. */
+    private fun ifAllowed(
+        action: () -> String,
+        run: () -> Unit,
     ) {
         try {
-            create(name)
+            run()
         } catch (e: DynamoDbException) {
-            if (e.awsErrorDetails()?.errorCode() != "AccessDeniedException") throw e
-            logger.warn { "not allowed to create or check the DynamoDB table $name, it must exist: ${e.message}" }
+            if (!e.isAccessDenied()) throw e
+            logger.warn { "not allowed to ${action()} (${e.message})" }
         }
     }
 
@@ -481,17 +515,30 @@ object DynamoStore {
             false
         }
 
-    /** Writes [items] in one transaction (100 items at most): false if a condition failed. */
-    fun transactWrite(items: List<TransactWriteItem>): Boolean =
-        try {
-            client
-                .transactWriteItems { it.transactItems(items).returnConsumedCapacity(ReturnConsumedCapacity.TOTAL) }
-                .also { recordWrite(it.consumedCapacity()) }
-            true
-        } catch (e: TransactionCanceledException) {
-            if (e.cancellationReasons().none { it.code() == "ConditionalCheckFailed" }) throw e
-            false
+    /**
+     * Writes [items] in one transaction (100 items at most): false if a condition failed. A transaction cancelled by a
+     * concurrent one or by a throttled table is not sent again by the SDK: it is retried here, for less than a second.
+     */
+    fun transactWrite(items: List<TransactWriteItem>): Boolean {
+        var retryDelay = 50L
+        while (true) {
+            try {
+                client
+                    .transactWriteItems { it.transactItems(items).returnConsumedCapacity(ReturnConsumedCapacity.TOTAL) }
+                    .also { recordWrite(it.consumedCapacity()) }
+                return true
+            } catch (e: TransactionCanceledException) {
+                val reasons = e.cancellationReasons().mapNotNull { it.code() }.filter { it != "None" }
+                if ("ConditionalCheckFailed" in reasons) return false
+                if (retryDelay > 400 || reasons.isEmpty() || !TRANSIENT_CANCELLATIONS.containsAll(reasons)) throw e
+                // two processes that conflict must not retry at the same time
+                Thread.sleep(retryDelay / 2 + Random.nextLong(retryDelay / 2))
+                retryDelay *= 2
+            }
         }
+    }
+
+    private val TRANSIENT_CANCELLATIONS = setOf("TransactionConflict", "ThrottlingError", "ProvisionedThroughputExceeded")
 
     fun transactPut(
         table: String,
