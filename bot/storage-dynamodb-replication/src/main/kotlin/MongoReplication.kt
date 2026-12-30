@@ -405,7 +405,9 @@ internal class MongoReplication(
                     ).sentences
                     .firstOrNull()
             if (existing?.status != validated && existing?.status != model) {
-                targets.sentences.save(sentence)
+                // the log of the parsing may already be replicated: saving the sentence must not reset its usages
+                val usage = targets.logs.usage(sentence.applicationId, sentence.language, sentence.text)
+                targets.sentences.save(if (usage == null) sentence else sentence.copy(usageCount = usage.count, lastUsage = usage.lastUsage))
             }
         }
         val count = image[ClassifiedSentenceDynamoDAO.UNKNOWN_COUNT]?.n()?.toLong() ?: 0

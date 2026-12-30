@@ -389,6 +389,20 @@ internal object ParseRequestLogMongoDAO : ParseRequestLogDAO {
         }
     }
 
+    override fun usage(
+        applicationId: Id<ApplicationDefinition>,
+        language: Locale,
+        text: String,
+    ): ParseRequestLogCount? =
+        statsCol
+            .findOne(
+                and(
+                    Language eq language,
+                    ApplicationId eq applicationId,
+                    Text eq textKey(text),
+                ),
+            )?.toRequestLogStat()
+
     override fun export(
         applicationId: Id<ApplicationDefinition>,
         language: Locale,

@@ -19,6 +19,7 @@ package ai.tock.nlp.front.service.storage
 import ai.tock.nlp.front.shared.config.ApplicationDefinition
 import ai.tock.nlp.front.shared.monitoring.ParseRequestExportLog
 import ai.tock.nlp.front.shared.monitoring.ParseRequestLog
+import ai.tock.nlp.front.shared.monitoring.ParseRequestLogCount
 import ai.tock.nlp.front.shared.monitoring.ParseRequestLogCountQuery
 import ai.tock.nlp.front.shared.monitoring.ParseRequestLogCountQueryResult
 import ai.tock.nlp.front.shared.monitoring.ParseRequestLogIntentStat
@@ -47,4 +48,14 @@ interface ParseRequestLogDAO {
         applicationId: Id<ApplicationDefinition>,
         language: Locale,
     ): List<ParseRequestExportLog>
+
+    /**
+     * Returns the usage statistics of the sentence with this exact [text], null if there is none
+     * (or if the storage does not support it, the default).
+     */
+    fun usage(
+        applicationId: Id<ApplicationDefinition>,
+        language: Locale,
+        text: String,
+    ): ParseRequestLogCount? = null
 }

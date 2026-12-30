@@ -637,6 +637,23 @@ class DynamoReplicationTest {
     }
 
     @Test
+    fun `GIVEN a sentence of the inbox parsed several times WHEN it is replicated after its logs THEN the Studio has its usages`() {
+        val applicationId = newId<ApplicationDefinition>()
+        val query = ParseQuery(listOf("bonjour"), "app", "nlp", QueryContext(Locale.FRENCH, increaseQueryCounter = true))
+        repeat(3) {
+            // the order of the parser: the streams of the two tables are read one after the other, the logs first
+            DynamoApplicationRuntimeConfiguration.save(sentence(applicationId, "bonjour", inbox), null)
+            ParseRequestLogDynamoDAO.save(ParseRequestLog(applicationId, query, null, 12))
+        }
+
+        replication.replicateAll()
+
+        val replicated = assertNotNull(inMongo(applicationId, "bonjour"))
+        assertEquals(3, replicated.usageCount)
+        assertNotNull(replicated.lastUsage)
+    }
+
+    @Test
     fun `GIVEN items of the admin WHEN the runtime adds a translation and locales to them THEN the admin has them, but not the translations it has deleted`() {
         val namespace = "ns_${UUID.randomUUID().toString().take(8)}"
 
