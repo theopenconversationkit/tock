@@ -16,6 +16,10 @@
 
 package ai.tock.shared.changes
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
@@ -87,6 +91,23 @@ class ChangeChecksTest {
 
         assertFalse(waited, "a check must not wait for the load of another one")
         assertEquals(2, calls)
+    }
+
+    @Test
+    fun `GIVEN a process that does not run the checks WHEN a load fails THEN no retry is announced`() {
+        val logger = LoggerFactory.getLogger(ChangeChecks::class.java) as Logger
+        val logs = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(logs)
+        try {
+            ChangeChecks.active = false
+            ChangeChecks.runOrRetry("load") { error("unavailable") }
+            ChangeChecks.prepareAll()
+            ChangeChecks.runOrRetry("load") { error("unavailable") }
+        } finally {
+            logger.detachAppender(logs)
+        }
+
+        assertEquals(listOf(false, true), logs.list.map { "retried by the checks" in it.formattedMessage })
     }
 
     @Test

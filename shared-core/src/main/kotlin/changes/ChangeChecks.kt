@@ -43,6 +43,10 @@ object ChangeChecks {
 
     private val checks = ConcurrentHashMap<String, Check>()
 
+    /** True if this process runs the checks: a long-running server (Vert.x) does not. */
+    @Volatile
+    internal var active = false
+
     /**
      * Registers [check] under [name], and what to do before the data is loaded ([prepare]): a second
      * registration of the same name replaces the first one.
@@ -61,7 +65,8 @@ object ChangeChecks {
 
     /**
      * Runs [load], and if it fails, runs it again at the next checks until it succeeds: the change that it applies,
-     * or the data that it loads at startup, would never be loaded otherwise.
+     * or the data that it loads at startup, would never be loaded otherwise. A process that does not run the checks
+     * loads it again at its next change only.
      *
      * The first retry waits for [retryInterval], and the next ones twice as long each time, up to [MAX_RETRY_INTERVAL]:
      * the requests must not all load the data again while its storage is unavailable or throttled. A single check
@@ -80,7 +85,13 @@ object ChangeChecks {
             unregister(name)
             true
         } catch (e: Exception) {
-            logger.error(e) { "$name failed: retried by the checks, in $retryInterval at the earliest" }
+            logger.error(e) {
+                if (active) {
+                    "$name failed: retried by the checks, in $retryInterval at the earliest"
+                } else {
+                    "$name failed: not retried before the next change or restart"
+                }
+            }
             checks[name] = Retry(name, retryInterval, load).check
             false
         }
@@ -118,10 +129,16 @@ object ChangeChecks {
     }
 
     /** Prepares the registered checks, before the data is loaded. */
-    fun prepareAll() = run("preparation") { it.prepare() }
+    fun prepareAll() {
+        active = true
+        run("preparation") { it.prepare() }
+    }
 
     /** Runs the registered checks: a failed check is logged, and does not prevent the next ones. */
-    fun runAll() = run("check") { it.check() }
+    fun runAll() {
+        active = true
+        run("check") { it.check() }
+    }
 
     private fun run(
         step: String,
