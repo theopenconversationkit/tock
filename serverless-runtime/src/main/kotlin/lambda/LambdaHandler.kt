@@ -18,6 +18,7 @@ package ai.tock.serverless.lambda
 
 import ai.tock.serverless.ServerlessApplication
 import ai.tock.serverless.ServerlessRequestHandler
+import ai.tock.serverless.ServerlessWarmUp
 import ai.tock.shared.Loader
 import ai.tock.shared.http.HttpMethod
 import ai.tock.shared.http.HttpRequest
@@ -43,7 +44,7 @@ import java.util.Base64
  *   failures (`ReportBatchItemFailures`);
  * - an EventBridge Scheduler event whose input is `{"tock_task": "<name>"}` runs the periodic task.
  *
- * The [ServerlessApplication]s are installed once, when the class is initialized.
+ * The [ServerlessApplication]s are installed once, when the class is initialized, then warmed up before a snapshot.
  */
 class LambdaHandler {
     companion object {
@@ -57,6 +58,10 @@ class LambdaHandler {
                 logger.warn { "no ServerlessApplication declared in META-INF/services: nothing is installed" }
             }
             applications.forEach { it.install() }
+            if (ServerlessWarmUp.isEnabled()) {
+                val handler = LambdaHandler()
+                ServerlessWarmUp.run(applications.flatMap { it.warmUpRequests() }) { mapper.writeValueAsBytes(handler.toEvent(it)) }
+            }
         }
     }
 

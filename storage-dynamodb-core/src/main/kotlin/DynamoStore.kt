@@ -142,7 +142,8 @@ object DynamoStore {
     val client: DynamoDbClient by lazy {
         DynamoDbClient
             .builder()
-            .httpClient(UrlConnectionHttpClient.create())
+            .httpClient(WarmUpHttpClient(UrlConnectionHttpClient.create()))
+            .overrideConfiguration { it.addExecutionInterceptor(WarmUpInterceptor(configTable)) }
             .region(region)
             .apply { propertyOrNull("tock_dynamodb_endpoint")?.let { endpointOverride(URI(it)) } }
             .build()

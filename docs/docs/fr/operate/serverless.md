@@ -141,6 +141,27 @@ class MyBotApplication : ServerlessApplication {
 
 Elle est installée à l'initialisation de la fonction : avant l'instantané, avec SnapStart.
 
+Avec SnapStart, l'essentiel du démarrage à froid restant est la première requête, qui charge les classes. Donnez à la
+fonction des requêtes à traiter avant l'instantané, telles que la plateforme du connecteur les envoie :
+
+```kotlin
+    override fun warmUpRequests() =
+        listOf(
+            HttpRequest(
+                HttpMethod.POST,
+                "/web",
+                headers = mapOf("Content-Type" to listOf("application/json")),
+                body = """{"query":"bonjour","userId":"warm-up","locale":"fr"}""".toByteArray(),
+            ),
+        )
+```
+
+Avec DynamoDB, les conversations, les statistiques et les journaux de ces requêtes ne sont pas écrits. Les autres effets
+sont réels : n'utilisez pas un connecteur qui envoie ses réponses à sa plateforme (Messenger, WhatsApp...), ni une story
+qui appelle un service qui ne doit pas l'être. Si une requête échoue, l'erreur est journalisée et la fonction démarre.
+Elles ne sont traitées qu'avec SnapStart ou une concurrence provisionnée ; `tock_serverless_warm_up` (`true` ou `false`)
+force ce choix.
+
 ### Droits AWS
 
 | Ressource | Actions | Utilisées par |

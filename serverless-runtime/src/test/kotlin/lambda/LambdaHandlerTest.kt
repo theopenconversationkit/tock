@@ -76,16 +76,24 @@ class TestLambdaApplication : ServerlessApplication {
         )
         injector.provide<Executor>().setPeriodic("lambda_test_task", Duration.ofMinutes(1), Duration.ofMinutes(1)) { taskRuns.incrementAndGet() }
     }
+
+    override fun warmUpRequests() = listOf(HttpRequest(HttpMethod.POST, "/echo/warm-up"))
 }
 
 class LambdaHandlerTest {
     companion object {
+        init {
+            // read when the class of the handler is initialized
+            System.setProperty("tock_serverless_warm_up", "true")
+        }
+
         /** The other tests of the module inject their own modules: they must not see the ones of this test. */
         @JvmStatic
         @AfterAll
         fun resetInjector() {
             tockInternalInjector = KodeinInjector()
             ServerlessRequestHandler.configure(null)
+            System.clearProperty("tock_serverless_warm_up")
         }
     }
 
@@ -96,6 +104,12 @@ class LambdaHandlerTest {
         val output = ByteArrayOutputStream()
         handler.handleRequest(event.byteInputStream(), output)
         return mapper.readValue(output.toByteArray(), Map::class.java)
+    }
+
+    @Test
+    fun `GIVEN an application with warm-up requests WHEN the function is initialized THEN they are handled first, once`() {
+        assertEquals("/echo/warm-up", TestLambdaApplication.echoed.first().path)
+        assertEquals(1, TestLambdaApplication.echoed.count { it.path == "/echo/warm-up" })
     }
 
     @Test

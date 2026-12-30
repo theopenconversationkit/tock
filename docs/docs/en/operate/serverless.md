@@ -140,6 +140,26 @@ class MyBotApplication : ServerlessApplication {
 
 It is installed when the function initializes: before the snapshot, with SnapStart.
 
+With SnapStart, most of the remaining cold start is the first request, which loads the classes. Give the function
+requests to handle before the snapshot, as the platform of the connector sends them:
+
+```kotlin
+    override fun warmUpRequests() =
+        listOf(
+            HttpRequest(
+                HttpMethod.POST,
+                "/web",
+                headers = mapOf("Content-Type" to listOf("application/json")),
+                body = """{"query":"hello","userId":"warm-up","locale":"en"}""".toByteArray(),
+            ),
+        )
+```
+
+With DynamoDB, the conversations, the statistics and the logs of these requests are not written. The other effects are
+real: do not use a connector that sends its answers to its platform (Messenger, WhatsApp...), nor a story that calls a
+service that must not be called. If a request fails, the error is logged and the function starts. They are only handled
+with SnapStart or a provisioned concurrency; `tock_serverless_warm_up` (`true` or `false`) forces it.
+
 ### AWS permissions
 
 | Resource | Actions | Used by |
