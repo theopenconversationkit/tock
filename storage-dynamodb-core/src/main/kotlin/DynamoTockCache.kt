@@ -45,15 +45,28 @@ object DynamoTockCache : TockCache {
     override fun <T> get(
         id: Id<T>,
         type: String,
-    ): T? =
-        try {
+    ): T? {
+        val item =
+            try {
+                DynamoStore.getItem(runtimeTable, pk(type), id.toString())
+            } catch (e: Exception) {
+                // throttling, timeout...: the item may be valid, it is kept
+                logger.error(e) { "the cache item $type $id cannot be read" }
+                null
+            } ?: return null
+        return try {
             @Suppress("UNCHECKED_CAST")
-            DynamoStore.getItem(runtimeTable, pk(type), id.toString())?.let { value(it) } as T?
+            value(item) as T
         } catch (e: Exception) {
-            logger.error(e) { "the cache item $type $id cannot be read: it is removed" }
-            remove(id, type)
+            logger.error(e) { "the cache item $type $id cannot be decoded: it is removed" }
+            try {
+                remove(id, type)
+            } catch (e: Exception) {
+                logger.error(e) { "the cache item $type $id cannot be removed" }
+            }
             null
         }
+    }
 
     override fun <T : Any> put(
         id: Id<T>,

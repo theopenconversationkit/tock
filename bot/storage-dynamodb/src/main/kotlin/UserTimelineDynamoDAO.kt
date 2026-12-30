@@ -566,7 +566,9 @@ object UserTimelineDynamoDAO : UserTimelineRuntimeDAO {
                 }
                 val updatedCol = DocumentCodec.fromTree(document, DialogCol::class.java)
                 saveDialogCol(updatedCol.copy(lastUpdateDate = stored.col.lastUpdateDate))
-                DynamoStore.deleteItem(runtimeTable, playerDialogPk(namespace, oldPlayerId.id), dialogId)
+                if (oldPlayerId.id != newPlayerId.id) {
+                    DynamoStore.deleteItem(runtimeTable, playerDialogPk(namespace, oldPlayerId.id), dialogId)
+                }
                 updated++
             }
             newPlayerId.clientId?.let { DynamoStore.putItem(runtimeTable, DynamoStore.key(clientPk(it), newPlayerId.id)) }

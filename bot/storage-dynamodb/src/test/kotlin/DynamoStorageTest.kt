@@ -212,6 +212,18 @@ class DynamoStorageTest {
     }
 
     @Test
+    fun `GIVEN a saved timeline WHEN a client id is added to its player THEN its dialog is kept`() {
+        val player = PlayerId("same_id", PlayerType.user)
+        val timeline = timelineWithDialog(player)
+        runBlocking { UserTimelineDynamoDAO.save(timeline, botDefinition) }
+
+        runBlocking { UserTimelineDynamoDAO.updatePlayerId("app", player, player.copy(clientId = "client")) }
+
+        val updated = runBlocking { UserTimelineDynamoDAO.loadWithLastValidDialog("app", player) { greetings } }
+        assertEquals(timeline.currentDialog!!.id, updated.currentDialog?.id)
+    }
+
+    @Test
     fun `GIVEN a throttled table WHEN a configuration is saved THEN the failure is thrown, unlike a unique constraint violation`() {
         val configuration = BotApplicationConfiguration("throttled", "bot", "app", "bot", ConnectorType("test"), path = "/throttled")
         val client = DynamoStore.client
