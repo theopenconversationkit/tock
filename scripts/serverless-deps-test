@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+#
+# Copyright (C) 2017/2025 SNCF Connect & Tech
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+"""
+Tests of scripts/serverless-deps: a tool that fails must not be taken for a classpath without missing class.
+
+Usage: scripts/serverless-deps-test
+"""
+
+import importlib.machinery
+import importlib.util
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent / "serverless-deps"
+loader = importlib.machinery.SourceFileLoader("serverless_deps", str(SCRIPT))
+deps = importlib.util.module_from_spec(importlib.util.spec_from_loader("serverless_deps", loader))
+loader.exec_module(deps)
+
+
+class ServerlessDepsTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.dir = Path(directory.name)
+
+    def jar_with_missing_class(self):
+        """A jar whose class b.User is initialized with a.Missing, which is not in the jar."""
+        (self.dir / "Missing.java").write_text("package a; public class Missing {}")
+        (self.dir / "User.java").write_text("package b; public class User { static final Object MISSING = new a.Missing(); }")
+        subprocess.run(["javac", "-d", "classes", "Missing.java", "User.java"], cwd=self.dir, check=True)
+        subprocess.run(["jar", "cf", "user.jar", "-C", "classes", "b"], cwd=self.dir, check=True)
+        return self.dir / "user.jar"
+
+    def test_missing_classes_are_reported(self):
+        jar = self.jar_with_missing_class()
+        self.assertEqual(["user.jar: b.User -> a.Missing"], deps.missing_references(jar, str(jar)))
+        self.assertEqual(
+            ["initialization: b.User -> java.lang.ClassNotFoundException: a.Missing"],
+            deps.failed_initializations(["b.User", "java.lang.String"], str(jar)),
+        )
+
+    def test_no_missing_class(self):
+        self.assertEqual([], deps.failed_initializations(["java.lang.String"], "."))
+        self.assertEqual([], deps.failed_initializations([], "."))
+
+    def test_a_jdeps_failure_is_an_error(self):
+        invalid = self.dir / "invalid.jar"
+        invalid.write_text("not a jar")
+        with self.assertRaises(SystemExit):
+            deps.missing_references(invalid, str(invalid))
+
+    def test_a_loader_failure_is_an_error(self):
+        crash = self.dir / "Crash.java"
+        crash.write_text('public class Crash { public static void main(String[] args) { throw new IllegalStateException("crash"); } }')
+        with self.assertRaises(SystemExit):
+            deps.failed_initializations(["java.lang.String"], ".", crash)
+
+
+if __name__ == "__main__":
+    unittest.main()

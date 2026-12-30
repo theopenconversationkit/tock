@@ -37,6 +37,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+LOADER = ROOT / "scripts" / "serverless-deps-loader" / "LoadClasses.java"
 
 # (class of the jar, missing class): regular expressions
 ALLOWED = [
@@ -88,6 +89,29 @@ def reactor_jars():
     return jars
 
 
+def missing_references(jar, classpath):
+    """The references of the jar to classes missing from the classpath, except the ALLOWED ones."""
+    violations = []
+    for line in run(["jdeps", "--multi-release", "21", "-cp", classpath, "--missing-deps", str(jar)]).splitlines():
+        parts = line.split()
+        # the summary line of the jar ("x.jar -> not found") is not a reference
+        if len(parts) >= 4 and parts[1] == "->" and parts[-2:] == ["not", "found"] and not parts[0].endswith(".jar"):
+            source, missing = parts[0], parts[2]
+            if not any(re.fullmatch(s, source) and re.fullmatch(m, missing) for s, m in ALLOWED):
+                violations.append(f"{jar.name}: {source} -> {missing}")
+    return violations
+
+
+def failed_initializations(names, classpath, loader=LOADER):
+    """The classes, among the names, whose initialization needs a class missing from the classpath."""
+    loaded = subprocess.run(["java", "-cp", classpath, str(loader)], input="\n".join(names), capture_output=True, text=True)
+    lines = loaded.stdout.splitlines()
+    # the last line of the loader: without it, some classes have not been checked
+    if f"DONE {len(names)}" not in lines:
+        sys.exit(f"{loader.name} has not read the {len(names)} classes (exit code {loaded.returncode}):\n{loaded.stdout}{loaded.stderr}")
+    return [f"initialization: {line[len('MISSING '):]}" for line in lines if line.startswith("MISSING ")]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--module", default="serverless-bot")
@@ -116,18 +140,7 @@ def main():
     joined = ":".join(resolved)
     violations = []
     for jar in tock_jars:
-        report = subprocess.run(
-            ["jdeps", "--multi-release", "21", "-cp", joined, "--missing-deps", str(jar)],
-            capture_output=True,
-            text=True,
-        ).stdout
-        for line in report.splitlines():
-            parts = line.split()
-            # the summary line of the jar ("x.jar -> not found") is not a reference
-            if len(parts) >= 4 and parts[1] == "->" and parts[-2:] == ["not", "found"] and not parts[0].endswith(".jar"):
-                source, missing = parts[0], parts[2]
-                if not any(re.fullmatch(s, source) and re.fullmatch(m, missing) for s, m in ALLOWED):
-                    violations.append(f"{jar.name}: {source} -> {missing}")
+        violations += missing_references(jar, joined)
 
     # jdeps does not see everything: a lambda compiled with invokedynamic loads the classes of its signature when
     # its class is initialized. The connectors, their providers and their callbacks are initialized for real.
@@ -135,13 +148,11 @@ def main():
     for jar in tock_jars:
         if "connector" not in jar.name:
             continue
-        for entry in subprocess.run(["jar", "tf", str(jar)], capture_output=True, text=True).stdout.splitlines():
+        for entry in run(["jar", "tf", str(jar)]).splitlines():
             simple = entry.rsplit("/", 1)[-1]
             if entry.endswith(".class") and "$" not in simple and re.search(r"(Connector|ConnectorProvider|Callback)\.class$", simple):
                 names.append(entry[: -len(".class")].replace("/", "."))
-    loader = ROOT / "scripts" / "serverless-deps-loader" / "LoadClasses.java"
-    loaded = subprocess.run(["java", "-cp", joined, str(loader)], input="\n".join(names), capture_output=True, text=True)
-    violations += [f"initialization: {line[len('MISSING '):]}" for line in loaded.stdout.splitlines() if line.startswith("MISSING ")]
+    violations += failed_initializations(names, joined)
 
     if violations:
         print("\n".join(sorted(set(violations))[:200]))

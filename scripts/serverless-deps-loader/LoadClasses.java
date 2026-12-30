@@ -24,9 +24,11 @@ import java.io.InputStreamReader;
 public class LoadClasses {
     public static void main(String[] args) throws Exception {
         int failures = 0;
+        int read = 0;
         BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
         String name;
         while ((name = reader.readLine()) != null) {
+            read++;
             try {
                 Class.forName(name, true, LoadClasses.class.getClassLoader());
             } catch (LinkageError e) {
@@ -38,6 +40,8 @@ public class LoadClasses {
                 // an initialization that needs the injector, a property...: not a missing class
             }
         }
+        // the caller checks that every name has been read
+        System.out.println("DONE " + read);
         System.exit(failures == 0 ? 0 : 1);
     }
 }

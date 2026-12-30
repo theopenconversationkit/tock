@@ -137,6 +137,7 @@ jobs:
 
       - name: Check that the serverless jars only reference classes of their classpath
         run: |
+          python3 scripts/serverless-deps-test
           python3 scripts/serverless-deps --module serverless-bot
           python3 scripts/serverless-deps --module serverless-nlp
 
