@@ -93,12 +93,16 @@ object ServerlessBotServer : BotServer {
     /** The registered services, in registration order. */
     val serviceIdentifiers: List<String> get() = registrations.map { it.serviceIdentifier }
 
-    /** Handles the request with the first registered route that matches it, or answers 404. */
-    suspend fun dispatch(request: HttpRequest): HttpResponse =
-        registrations
-            .firstNotNullOfOrNull { it.routes.find(request) }
-            ?.let { (route, matched) -> route.handler(matched) }
+    /**
+     * Handles the request with the first registered route that matches it, as [HttpRoutes.handle]: without body for a HEAD
+     * request served by a GET route, 405 if the path only has routes of other methods, and 404 if it has none.
+     */
+    suspend fun dispatch(request: HttpRequest): HttpResponse {
+        val routes = registrations.map { it.routes }
+        return routes.firstOrNull { it.find(request) != null }?.handle(request)
+            ?: routes.map { it.handle(request) }.firstOrNull { it.status == 405 }
             ?: HttpResponse.status(404)
+    }
 }
 
 /**

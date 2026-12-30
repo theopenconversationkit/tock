@@ -39,6 +39,8 @@ import ai.tock.nlp.api.client.NlpClient
 import ai.tock.nlp.api.client.model.NlpResult
 import ai.tock.serverless.queue.BackgroundRequestQueue
 import ai.tock.serverless.queue.RequestQueueing
+import ai.tock.shared.http.HttpMethod
+import ai.tock.shared.http.HttpResponse
 import ai.tock.storage.dynamodb.BotApplicationConfigurationDynamoDAO
 import ai.tock.storage.dynamodb.DynamoChanges
 import ai.tock.storage.dynamodb.I18nDynamoDAO
@@ -71,6 +73,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import ai.tock.shared.http.HttpRequest as TockHttpRequest
 
 /**
  * Runs a WhatsApp Cloud bot in a serverless process, from the webhook to the answer sent to the Graph API,
@@ -325,6 +328,31 @@ class ServerlessWhatsAppBotTest {
         assertEquals(200, response.statusCode())
         assertEquals("image/png", response.headers().firstValue("Content-Type").orElse(null))
         assertContentEquals(byteArrayOf(1, 2, 3), response.body())
+    }
+
+    @Test
+    fun `GIVEN a route WHEN it is requested with HEAD or another method THEN the answer has no body, or is 405`() {
+        val file = assertNotNull(UploadedFilesService.uploadFile("app", "head.png", byteArrayOf(1, 2, 3)))
+
+        fun dispatch(method: HttpMethod): HttpResponse = runBlocking { ServerlessBotServer.dispatch(TockHttpRequest(method, "/f/${file.id}.png")) }
+
+        val get = dispatch(HttpMethod.GET)
+        val head = dispatch(HttpMethod.HEAD)
+        assertContentEquals(byteArrayOf(1, 2, 3), get.body)
+        assertEquals(200, head.status)
+        assertEquals(get.headers, head.headers)
+        assertEquals(0, head.body.size)
+        assertEquals(405, dispatch(HttpMethod.DELETE).status)
+
+        val response =
+            client.send(
+                HttpRequest
+                    .newBuilder(URI("http://localhost:${server.port}/f/${file.id}.png"))
+                    .method("HEAD", HttpRequest.BodyPublishers.noBody())
+                    .build(),
+                BodyHandlers.ofByteArray(),
+            )
+        assertEquals(200, response.statusCode())
     }
 
     @Test

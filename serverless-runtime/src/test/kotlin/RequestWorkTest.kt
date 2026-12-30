@@ -19,6 +19,7 @@ package ai.tock.serverless
 import ai.tock.serverless.RequestWork.Companion.runTracked
 import kotlinx.coroutines.delay
 import java.time.Duration
+import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeoutException
 import kotlin.test.Test
@@ -101,5 +102,30 @@ class RequestWorkTest {
         LazyTask(executor).cache
 
         assertEquals(setOf("lazytask_cache", "lazytask_cache_2"), executor.periodicTasks.keys)
+    }
+
+    @Test
+    fun `GIVEN a blocking call with a result handler WHEN the request waits THEN the handler and the work it starts are done`() {
+        val done = CopyOnWriteArrayList<String?>()
+        val work = RequestWork()
+
+        work.runTracked {
+            // still running when the handler is registered
+            fun <T> slow(result: () -> T) =
+                Callable {
+                    Thread.sleep(200)
+                    result()
+                }
+            executor.executeBlocking(slow { "value" }) { value ->
+                Thread.sleep(300)
+                done += value
+                executor.executeBlocking(Duration.ofMillis(200)) { done += "started by the handler" }
+            }
+            // as the Vert.x executor
+            executor.executeBlocking(slow<String> { error("failure") }) { value -> done += "failed: $value" }
+        }
+        work.awaitIdle(5_000)
+
+        assertEquals(setOf("value", "started by the handler", "failed: null"), done.toSet())
     }
 }

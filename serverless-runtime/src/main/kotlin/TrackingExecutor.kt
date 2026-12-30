@@ -90,7 +90,17 @@ class TrackingExecutor(
         result: (T?) -> Unit,
     ) {
         // as the Vert.x executor: null is passed to the result handler when the call fails
-        executeBlockingTask { blocking.call() }.whenComplete { value, _ -> result(value) }
+        // the result handler is part of the task: the request waits for it, and for the work it starts
+        executeBlockingTask {
+            val value =
+                try {
+                    blocking.call()
+                } catch (t: Throwable) {
+                    logger.error(t) { "task failed" }
+                    null
+                }
+            result(value)
+        }
     }
 
     override fun setPeriodic(
