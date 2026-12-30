@@ -30,12 +30,16 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import software.amazon.awssdk.services.s3.S3Client
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest
+import software.amazon.awssdk.services.s3.model.S3Exception
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.UUID
+import java.util.function.Consumer
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -147,5 +151,20 @@ internal class S3UploadedFilesStorageTest {
         assertContentEquals(bytes, bucket.getBytes(fileId))
         assertEquals("image/png", bucket.head(fileId)?.contentType())
         assertContentEquals(bytes, UploadedFilesService.getFileContentFromUrl("https://bot/f/$fileId"))
+    }
+
+    @Test
+    fun `GIVEN S3 that does not answer WHEN the public url of a file is asked THEN the url of the bot is used, until the file is in S3`() {
+        val fileId = fileId()
+        every { previousStorage.load(fileId) } returns bytes
+        val client = mockk<S3Client>()
+        every { client.headObject(any<HeadObjectRequest>()) } throws S3Exception.builder().statusCode(503).build()
+        every { client.headObject(any<Consumer<HeadObjectRequest.Builder>>()) } throws S3Exception.builder().statusCode(503).build()
+
+        val unavailable = S3UploadedFilesStorage(S3Bucket(S3TestServer.BUCKET, "test/files/", client), "https://cdn.example.com/files", null, previousStorage)
+        assertNull(unavailable.publicUrl(fileId))
+
+        val available = S3UploadedFilesStorage(bucket, "https://cdn.example.com/files", null, previousStorage)
+        assertEquals("https://cdn.example.com/files/$fileId", available.publicUrl(fileId))
     }
 }

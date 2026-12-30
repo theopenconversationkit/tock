@@ -198,7 +198,14 @@ internal class S3NlpEngineModelDAO(
         /** Notifies the listeners of the changed models: a model that a listener could not load is notified again by the next poll. */
         @Synchronized
         fun poll() {
-            val current = ids()
+            val current =
+                try {
+                    ids()
+                } catch (e: Exception) {
+                    // without reference state, a model may change before the next poll: this one notifies all the models
+                    if (etags == null) etags = emptyMap()
+                    throw e
+                }
             val previous = etags
             if (previous == null) {
                 etags = current

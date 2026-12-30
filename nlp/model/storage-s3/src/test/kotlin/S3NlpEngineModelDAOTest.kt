@@ -394,4 +394,21 @@ internal class S3NlpEngineModelDAOTest {
             bucket.list().map { it.key() }.toList(),
         )
     }
+
+    @Test
+    fun `GIVEN a first listing that fails WHEN a model has changed before the next one THEN the listeners are notified`() {
+        dao.saveIntentModel(intentKey, "v1".byteInputStream())
+        var available = false
+        val dao = dao(client { operation, call -> if (!available && operation.startsWith("listObjects")) throw forbidden("SlowDown") else call() })
+        val changes = mutableListOf<String>()
+        dao.listenIntentModelChanges { changes += it }
+
+        this.dao.saveIntentModel(intentKey, "v2".byteInputStream())
+        available = true
+        dao.pollChanges()
+        assertEquals(listOf(intentKey.id()), changes)
+
+        dao.pollChanges()
+        assertEquals(1, changes.size, "notified once")
+    }
 }

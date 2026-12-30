@@ -53,18 +53,20 @@ internal class S3UploadedFilesStorage(
 
     override fun load(fileId: String): ByteArray? = bucket.getBytes(fileId) ?: migrate(fileId)
 
-    /** The public url of the file, copied before from the previous storage if needed. */
-    override fun publicUrl(fileId: String): String? =
-        publicBaseUrl?.let { baseUrl ->
-            if (previousStorage != null && fileId !in stored) {
-                try {
-                    if (bucket.head(fileId) != null || migrate(fileId) != null) stored += fileId
-                } catch (e: Exception) {
-                    logger.error(e) { "unable to check that the uploaded file $fileId is in S3" }
-                }
+    /** The public url of the file, copied before from the previous storage if needed, or null if S3 does not answer. */
+    override fun publicUrl(fileId: String): String? {
+        val baseUrl = publicBaseUrl ?: return null
+        if (previousStorage != null && fileId !in stored) {
+            try {
+                if (bucket.head(fileId) != null || migrate(fileId) != null) stored += fileId
+            } catch (e: Exception) {
+                // the url of the bot is used instead: the file is copied when it is downloaded
+                logger.error(e) { "unable to check that the uploaded file $fileId is in S3" }
+                return null
             }
-            "$baseUrl/$fileId"
         }
+        return "$baseUrl/$fileId"
+    }
 
     override fun redirectUrl(fileId: String): String? =
         presignedUrlDuration?.let { duration ->
