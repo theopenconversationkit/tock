@@ -11,6 +11,7 @@ name: Release
 # - In dry run (the default, and always on pull requests), the commits and tags stay on the runner, nothing is
 #   published and no secret is used. A release needs a manual run with dry-run unchecked.
 #   The secrets are only read by a release: the steps that use them are skipped, and the variables are empty.
+# - On master, dry run included, a successful e2e run (e2e.yml) is required on the commit, unless skip-e2e is checked.
 #
 # Prerequisites (see etc/README.md): a GitHub App that can push to the five repositories, and the environments
 # release-approval (required reviewers), release (secrets of the App, Maven Central and GPG) and release-docker
@@ -98,7 +99,8 @@ jobs:
         run: tock/etc/release/release.sh versions | tee -a "$GITHUB_OUTPUT"
 
       - name: Check the e2e scenario
-        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry-run == false) && !inputs.skip-e2e }}
+        # also in dry run on master, to fail as the release would; the commits of the other refs have no e2e run
+        if: ${{ github.ref == 'refs/heads/master' && !inputs.skip-e2e }}
         working-directory: tock
         env:
           GH_TOKEN: ${{ github.token }}
