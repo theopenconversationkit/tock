@@ -26,6 +26,8 @@ import org.litote.kmongo.Id
  * The [DialogDataLoader] of the MongoDB storage: it reads the collections of [UserTimelineMongoDAO].
  */
 internal class MongoDialogDataLoader : DialogDataLoader {
+    override val priority: Int = 100
+
     override suspend fun loadConnectorMessage(
         actionId: Id<Action>,
         dialogId: Id<Dialog>,

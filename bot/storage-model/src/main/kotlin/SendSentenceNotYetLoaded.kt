@@ -58,7 +58,8 @@ class SendSentenceNotYetLoaded(
     var messageLoaded = !hasCustomMessage
     private val loadedMessages: MutableList<ConnectorMessage> = mutableListOf()
 
-    internal fun setLoadedMessages(messages: List<ConnectorMessage>) {
+    @InternalTockApi
+    fun setLoadedMessages(messages: List<ConnectorMessage>) {
         loadedMessages.clear()
         loadedMessages.addAll(messages)
         messageLoaded = true
@@ -91,6 +92,10 @@ class SendSentenceNotYetLoaded(
             this.loadedNlpStats = value
             nlpStatsLoaded = true
         }
+
+    /** When the messages and the stats of this action expire in a storage that stores an expiration date with them. */
+    @InternalTockApi
+    var expiration: Instant? = null
 
     override fun toString(): String = if (messageLoaded) super.toString() else "SendSentenceWithNotLoadedMessage(dialogId=$dialogId, messageLoaded=$messageLoaded, nlpStatsLoaded=$nlpStatsLoaded)"
 }

@@ -65,6 +65,7 @@ import ai.tock.bot.engine.user.UserTimelineRuntimeDAO
 import ai.tock.nlp.api.client.NlpClient
 import ai.tock.shared.Executor
 import ai.tock.shared.InternalTockApi
+import ai.tock.shared.changes.ChangeChecks
 import ai.tock.shared.coroutines.ExperimentalTockCoroutines
 import ai.tock.shared.defaultLocale
 import ai.tock.shared.error
@@ -415,11 +416,9 @@ object BotRepository {
         }
 
         // load configurations
-        try {
-            checkBotConfigurations(startup = true)
-        } catch (e: Exception) {
-            logger.error(e)
-        }
+        var startup = true
+        // a retry is not at startup anymore: it configures the server itself
+        ChangeChecks.runOrRetry(BOT_CONFIGURATIONS_CHECK) { loadBotConfigurations(startup.also { startup = false }) }
 
         // register services
         routerHandlers.forEachIndexed { index, handler ->
@@ -462,14 +461,32 @@ object BotRepository {
     fun findConnectorProvider(connectorType: ConnectorType): ConnectorProvider? = connectorProviders.firstOrNull { it.connectorType == connectorType }
 
     private fun checkAsyncBotConfigurations() {
-        executor.executeBlocking { checkBotConfigurations() }
+        // in the background: its listener does not see a failure, and the change would be lost
+        executor.executeBlocking { ChangeChecks.runOrRetry(BOT_CONFIGURATIONS_CHECK) { loadBotConfigurations() } }
+    }
+
+    private const val BOT_CONFIGURATIONS_CHECK = "bot configurations"
+
+    /** Checks the configurations, and fails if some of them are not installed: the others are. */
+    private fun loadBotConfigurations(startup: Boolean = false) {
+        val failed = synchronizeBotConfigurations(startup)
+        check(failed.isEmpty()) { "bot configurations not installed: ${failed.map { "${it.namespace}/${it.applicationId}" }}" }
     }
 
     /**
      * Checks that configurations are synchronized with the database.
      */
-    @Synchronized
     fun checkBotConfigurations(startup: Boolean = false) {
+        synchronizeBotConfigurations(startup)
+    }
+
+    /** The configurations that the last check could not install. */
+    private var failedConfigurationIds: Set<Id<BotApplicationConfiguration>> = emptySet()
+
+    /** Returns the configurations that could not be installed. */
+    @Synchronized
+    private fun synchronizeBotConfigurations(startup: Boolean): List<BotApplicationConfiguration> {
+        val failed = mutableListOf<BotApplicationConfiguration>()
         logger.debug { "check configurations" }
         // the application definition cache
         val botConfigurationsCache = mutableSetOf<BotConfiguration>()
@@ -501,6 +518,7 @@ object BotRepository {
             if (provider != null &&
                 (
                     provider.configurationUpdated ||
+                        c._id in failedConfigurationIds ||
                         existingConfsByPath[c.path]?.takeIf { c.equalsWithoutId(it) } == null
                 )
             ) {
@@ -527,6 +545,7 @@ object BotRepository {
                         }
                     } catch (e: Throwable) {
                         logger.error(e)
+                        failed += c
                     }
                 } else {
                     logger.trace { "not valid namespace for bot ${c.botId} - installation skipped" }
@@ -541,14 +560,16 @@ object BotRepository {
             }
         }
 
-        // updates of all bot providers are now ok
+        // updates of all bot providers are now ok, except the failed configurations: only these ones are installed again
         botProviders.values.forEach { it.configurationUpdated = false }
+        failedConfigurationIds = failed.map { it._id }.toSet()
 
         if (!startup) {
             // register new confs
             server.configure()
         }
         logger.debug { "end check configurations" }
+        return failed
     }
 
     private fun createBot(
@@ -604,24 +625,38 @@ object BotRepository {
         }
         val bot = Bot(botDefinition, conf, supportedLocales)
         return botConfigurationDAO
-            .save(conf)
+            .saveInstalled(conf)
             .apply {
                 val controller = TockConnectorController.register(connector, bot, server, conf)
-                // install connector services
-                connectorServices.forEach { connectorService ->
-                    connectorService.install(controller, conf)
+                try {
+                    install(controller, bot, conf)
+                } catch (e: Throwable) {
+                    // otherwise its routes would still receive the messages after a new installation
+                    runCatching { removeBot(controller) }.onFailure { e.addSuppressed(it) }
+                    throw e
                 }
-                // monitor bot
-                storyConfigurationMonitor.monitor(bot)
-                BotRAGConfigurationMonitor.monitor(bot)
-                BotObservabilityConfigurationMonitor.monitor(bot)
-                BotVectorStoreConfigurationMonitor.monitor(bot)
-                BotDocumentCompressorConfigurationMonitor.monitor(bot)
-                BotBusinessRulesConfigurationMonitor.monitor(bot)
                 // register connector controller map
                 connectorControllerMap[this] = controller
                 applicationIdBotApplicationConfigurationMap[toKey()] = this
             }
+    }
+
+    private fun install(
+        controller: TockConnectorController,
+        bot: Bot,
+        conf: BotApplicationConfiguration,
+    ) {
+        // install connector services
+        connectorServices.forEach { connectorService ->
+            connectorService.install(controller, conf)
+        }
+        // monitor bot
+        storyConfigurationMonitor.monitor(bot)
+        BotRAGConfigurationMonitor.monitor(bot)
+        BotObservabilityConfigurationMonitor.monitor(bot)
+        BotVectorStoreConfigurationMonitor.monitor(bot)
+        BotDocumentCompressorConfigurationMonitor.monitor(bot)
+        BotBusinessRulesConfigurationMonitor.monitor(bot)
     }
 
     private fun removeBot(conf: BotApplicationConfiguration) {

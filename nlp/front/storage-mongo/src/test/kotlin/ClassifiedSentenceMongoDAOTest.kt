@@ -32,7 +32,9 @@ import org.junit.jupiter.api.Test
 import org.litote.kmongo.newId
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  *
@@ -211,5 +213,29 @@ class ClassifiedSentenceMongoDAOTest : AbstractTest() {
             ),
             s,
         )
+    }
+
+    @Test
+    fun `GIVEN a listener WHEN a sentence is saved THEN it is notified of the sentence, but not of its usages`() {
+        val notified = CopyOnWriteArrayList<ClassifiedSentence>()
+        classifiedSentenceDAO.listenSentenceChanges { if (it.applicationId == applicationId) notified += it }
+
+        fun saveUntilNotified(text: String) {
+            // the change stream is opened in background
+            val limit = System.nanoTime() + 30_000_000_000
+            while (notified.none { it.text == text }) {
+                check(System.nanoTime() < limit) { "not notified" }
+                classifiedSentenceDAO.save(sentence.copy(text = text))
+                Thread.sleep(200)
+            }
+        }
+        saveUntilNotified("listened")
+        assertEquals(sentence.classification, notified.first().classification)
+
+        // the changes are ordered: the update would be notified before the next sentence
+        val stat = ParseRequestLogMongoDAO.ParseRequestLogStatCol("listened", applicationId, defaultLocale, lastUsage = now, count = 42)
+        ClassifiedSentenceMongoDAO.updateSentenceState(stat)
+        saveUntilNotified("next")
+        assertTrue(notified.none { it.usageCount == 42L })
     }
 }

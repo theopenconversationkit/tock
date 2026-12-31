@@ -16,11 +16,15 @@
 
 package ai.tock.bot.engine
 
+import ai.tock.bot.admin.bot.BotApplicationConfiguration
+import ai.tock.bot.connector.Connector
+import ai.tock.bot.connector.ConnectorType
 import io.mockk.every
 import io.mockk.mockk
 import io.vertx.ext.web.Router
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /**
  *
@@ -39,6 +43,22 @@ class TockConnectorControllerTest {
         assertEquals(listOf("/path"), server.registrations.map { it.serviceIdentifier })
 
         controller.unregisterServices()
+
+        assertEquals(emptyList(), server.registrations)
+    }
+
+    @Test
+    fun `GIVEN a connector that fails after it has registered a service WHEN it is registered THEN the service is removed`() {
+        val server = TestBotServer()
+        val bot: Bot = mockk(relaxed = true)
+        val connector: Connector = mockk(relaxed = true)
+        every { connector.register(any()) } answers {
+            firstArg<ConnectorController>().registerServices("/path") {}
+            error("the connector fails")
+        }
+        val configuration = BotApplicationConfiguration("test", "bot", "app", "bot", ConnectorType("test"))
+
+        assertFailsWith<IllegalStateException> { TockConnectorController.register(connector, bot, server, configuration) }
 
         assertEquals(emptyList(), server.registrations)
     }

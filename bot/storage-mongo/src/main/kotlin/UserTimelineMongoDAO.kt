@@ -169,7 +169,7 @@ import com.mongodb.client.model.Filters.regex as filtersRegex
  */
 internal object UserTimelineMongoDAO : UserTimelineDAO, UserReportDAO, DialogReportDAO {
     private val addNamespaceToTimelineId: Boolean = booleanProperty("tock_bot_add_namespace_to_timeline_id", false)
-    private val maxActionsByDialog = intProperty("tock_bot_max_actions_by_dialog", 1000)
+    internal var maxActionsByDialog = intProperty("tock_bot_max_actions_by_dialog", 1000)
     private val dialogFlowStatEnabled = booleanProperty("tock_bot_dialog_flow_stat", true)
     private val dialogMaxValidityInSeconds = longProperty("tock_bot_dialog_max_validity_in_seconds", 60 * 60 * 24)
 
@@ -337,10 +337,12 @@ internal object UserTimelineMongoDAO : UserTimelineDAO, UserReportDAO, DialogRep
                 dialog.allActions().forEach {
                     when (it) {
                         is SendSentenceNotYetLoaded -> {
-                            if (it.messageLoaded && it.messages.isNotEmpty()) {
+                            // an action of the previous dialog, when it has just been split: its data must be loaded and copied
+                            val moved = it.dialogId != dialog.id
+                            if ((moved || it.messageLoaded) && it.messages.isNotEmpty()) {
                                 saveConnectorMessage(it.toActionId(), dialog.id, it.messages)
                             }
-                            if (it.nlpStatsLoaded) {
+                            if (moved || it.nlpStatsLoaded) {
                                 it.nlpStats?.let { nlpStats -> saveNlpStats(it.toActionId(), dialog.id, nlpStats) }
                             }
                         }

@@ -20,6 +20,7 @@ import ai.tock.nlp.front.client.FrontClient
 import ai.tock.nlp.front.service.UnknownApplicationException
 import ai.tock.nlp.front.shared.ApplicationConfiguration
 import ai.tock.nlp.front.shared.ApplicationMonitor
+import ai.tock.nlp.front.shared.ApplicationRuntimeConfiguration
 import ai.tock.nlp.front.shared.Parser
 import ai.tock.nlp.front.shared.codec.CreateApplicationQuery
 import ai.tock.nlp.front.shared.config.ApplicationDefinition
@@ -126,6 +127,36 @@ class NlpApiRoutesTest {
         every { configuration.getApplicationByNamespaceAndName("ns", "app") } returns null
         assertEquals(204, get("/application", mapOf("namespace" to "ns", "name" to "app")).status)
         assertEquals("[]", String(get("/intents", mapOf("namespace" to "ns", "name" to "app")).body))
+    }
+
+    @Test
+    fun `GIVEN the runtime configuration only WHEN an application is created or the logs counted THEN the answer is a 501, and the intents are read`() {
+        val runtimeConfiguration: ApplicationRuntimeConfiguration = mockk()
+        val application = ApplicationDefinition("app", "app", "ns")
+        every { runtimeConfiguration.getApplicationByNamespaceAndName("ns", "app") } returns application
+        every { runtimeConfiguration.getIntentsByApplicationId(application._id) } returns emptyList()
+        val runtimeRoutes = NlpApiRoutes.routes("/rest/nlp", parser, runtimeConfiguration, NlpApiSecurity.Unprotected)
+
+        fun post(
+            path: String,
+            body: Any,
+        ) = runBlocking { runtimeRoutes.handle(HttpRequest(HttpMethod.POST, "/rest/nlp$path", body = mapper.writeValueAsBytes(body))) }
+
+        assertEquals(501, post("/application/create", CreateApplicationQuery("app2", null, "ns", Locale.FRENCH)).status)
+        assertEquals(501, post("/logs/count", mapOf("namespace" to "ns", "applicationName" to "app", "language" to "fr")).status)
+        val intents =
+            runBlocking {
+                runtimeRoutes.handle(HttpRequest(HttpMethod.GET, "/rest/nlp/intents", queryParameters = mapOf("namespace" to listOf("ns"), "name" to listOf("app"))))
+            }
+        assertEquals("[]", String(intents.body))
+    }
+
+    @Test
+    fun `GIVEN a bot that waits for the NLP WHEN it calls the healthcheck THEN the answer is a 200, even without authentication`() {
+        val request = HttpRequest(HttpMethod.GET, "/rest/nlp/healthcheck")
+
+        assertEquals(200, runBlocking { routes.handle(request) }.status)
+        assertEquals(200, runBlocking { protectedRoutes.handle(request) }.status)
     }
 
     @Test

@@ -143,4 +143,13 @@ internal class ParseRequestLogMongoDAOTest : AbstractTest() {
         ParseRequestLogMongoDAO.save(log3)
         assertNull(intentStatsCol.findOne())
     }
+
+    @Test
+    fun `GIVEN saved logs WHEN the usage of a sentence is read THEN it is the one of this exact text`() {
+        repeat(2) { ParseRequestLogMongoDAO.save(log) }
+        val usage = ParseRequestLogMongoDAO.usage(log.applicationId, defaultLocale, "sentence")
+        assertEquals(2, usage?.count)
+        assertEquals(log.date, usage?.lastUsage)
+        assertNull(ParseRequestLogMongoDAO.usage(log.applicationId, defaultLocale, "Sentence"))
+    }
 }
