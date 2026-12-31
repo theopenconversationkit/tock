@@ -33,7 +33,7 @@ gh workflow run release.yml --ref master
 gh workflow run release.yml --ref master -f dry-run=false -f version=26.9.2 -f next-version=26.9.3-SNAPSHOT
 ```
 
-- The release requires a successful [E2E](../.github/workflows/e2e.yml) run on the released commit (`skip-e2e` bypasses it),
+- The release requires a successful [E2E](../.github/workflows/e2e.yml) run on the released commit, and so does a dry run on master (`skip-e2e` bypasses it),
   and the approval of a reviewer of the `release-approval` environment.
 - The tests are not run again: the release builds each project once.
 - Each job hands its artifacts over to the next ones, so that their builds do not wait for Maven Central.
